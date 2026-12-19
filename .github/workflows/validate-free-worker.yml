@@ -1,0 +1,25 @@
+name: Validate free Telegram Worker
+
+on:
+  pull_request:
+    paths:
+      - "telegram-worker/**"
+      - ".github/workflows/validate-free-worker.yml"
+  push:
+    branches:
+      - feat/free-worker-telegram-streaming
+    paths:
+      - "telegram-worker/**"
+      - ".github/workflows/validate-free-worker.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Bundle Worker with Wrangler (dry run)
+        working-directory: telegram-worker
+        run: npx --yes wrangler@4 deploy --dry-run --outdir=/tmp/reelrelay-worker-build

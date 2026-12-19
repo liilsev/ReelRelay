@@ -5,6 +5,7 @@ export interface Env {
   GITHUB_REPO: string;
   ALLOWED_USER_ID: string;
   WEBHOOK_SECRET: string;
+  STORE_CHANNEL_ID?: string;
 }
 
 type TelegramMessage = {
@@ -13,7 +14,13 @@ type TelegramMessage = {
   chat: { id: number; type: string };
   from?: { id: number };
   reply_to_message?: { text?: string };
+  video?: TelegramFile;
+  document?: TelegramFile;
+  audio?: TelegramFile;
+  animation?: TelegramFile;
+  video_note?: TelegramFile;
 };
+type TelegramFile = { file_id: string; file_unique_id: string; file_size?: number; file_name?: string; mime_type?: string };
 type TelegramCallback = {
   id: string;
   data?: string;
@@ -109,6 +116,23 @@ async function askUrl(env: Env, chatId: number, draft: Draft) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/stream") {
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+      const fileId = url.searchParams.get("file_id");
+      if (!fileId || fileId.length > 2048) return new Response("Missing or invalid file_id", { status: 400 });
+      try {
+        const infoResponse = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/getFile?file_id=${encodeURIComponent(fileId)}`);
+        const info: any = await infoResponse.json();
+        if (!infoResponse.ok || !info.ok || !info.result?.file_path) return new Response("Telegram file unavailable. Bot API downloads are limited to 20 MB.", { status: 404 });
+        const fileUrl = `https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`;
+        const headers = new Headers(); const range = request.headers.get("range"); if (range) headers.set("range", range);
+        const upstream = await fetch(fileUrl, { method: request.method, headers });
+        const responseHeaders = new Headers({ "cache-control": "private, max-age=300", "accept-ranges": "bytes", "access-control-allow-origin": "*" });
+        for (const key of ["content-type", "content-length", "content-range", "last-modified", "etag"]) { const value = upstream.headers.get(key); if (value) responseHeaders.set(key, value); }
+        responseHeaders.set("content-disposition", url.searchParams.get("download") === "1" ? "attachment" : "inline");
+        return new Response(request.method === "HEAD" ? null : upstream.body, { status: upstream.status, headers: responseHeaders });
+      } catch (error) { return new Response("Streaming failed: " + (error instanceof Error ? error.message : "unknown error"), { status: 502 }); }
+    }
     if (url.pathname === "/catalog" || url.pathname === "/catalog.json" || url.pathname === "/playlist.m3u" || url.pathname === "/playlist") {
       const isPlaylist = url.pathname === "/playlist.m3u" || url.pathname === "/playlist";
       const cors = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET, HEAD, OPTIONS",
@@ -172,11 +196,24 @@ export default {
 
       const message=update.message;
       const text=message?.text?.trim()||"";
-      if (!message || !text) return new Response("OK");
+      if (!message) return new Response("OK");
       if (message.chat.type!=="private" || String(message.from?.id||"")!==env.ALLOWED_USER_ID) {
         await reply(env,message.chat.id,"This is a private ReelRelay bot. Access is not enabled for this account.");
         return new Response("OK");
       }
+      const uploaded = message.video || message.document || message.audio || message.animation || message.video_note;
+      if (uploaded) {
+        if (Number(uploaded.file_size || 0) > 20 * 1024 * 1024) { await reply(env, message.chat.id, "This free Worker version supports files up to 20 MB. This upload is too large."); return new Response("OK"); }
+        if (env.STORE_CHANNEL_ID) {
+          try { await telegramCall(env, "copyMessage", { chat_id: env.STORE_CHANNEL_ID, from_chat_id: message.chat.id, message_id: message.message_id }); }
+          catch (e) { await reply(env, message.chat.id, "Upload received, but copying to the storage channel failed: " + (e instanceof Error ? e.message : "unknown error")); return new Response("OK"); }
+        }
+        const stream = new URL("/stream", request.url); stream.searchParams.set("file_id", uploaded.file_id);
+        const download = new URL(stream); download.searchParams.set("download", "1");
+        await reply(env, message.chat.id, "Your link is ready (max 20 MB).\n\n▶ Stream: " + stream.toString() + "\n⬇ Download: " + download.toString());
+        return new Response("OK");
+      }
+      if (!text) return new Response("OK");
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
       if (draft) {
         const mediaUrl=safeMediaUrl(text);
