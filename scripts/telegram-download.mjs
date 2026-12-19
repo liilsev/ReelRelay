@@ -207,6 +207,27 @@ async function runYtDlp(args, options = {}) {
   }
 }
 
+
+async function registerTelegramArchive(archive) {
+  const base = (process.env.REELRELAY_STREAM_URL || "").replace(/\\/+$/, "");
+  const secret = process.env.REELRELAY_REGISTER_SECRET || "";
+  if (!base || !secret) {
+    console.warn("ThunderGo streaming registration skipped: REELRELAY_STREAM_URL or REELRELAY_REGISTER_SECRET is not configured.");
+    return null;
+  }
+  const response = await fetch(base + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + secret },
+    body: JSON.stringify({ channel_id: Number(archive.channel_id), message_id: Number(archive.message_id) }),
+    signal: AbortSignal.timeout(60000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.raw_url) {
+    throw new Error("ThunderGo could not register the existing Telegram archive message (HTTP " + response.status + "): " + JSON.stringify(payload).slice(0, 400));
+  }
+  return payload;
+}
+
 async function main() {
   const url = process.env.MEDIA_URL;
   if (!url || !botToken || !chatId) throw new Error("Missing media URL or Telegram notification settings.");
@@ -258,6 +279,7 @@ async function main() {
 
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
     const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`);
+    const stream = await registerTelegramArchive(archive);
     let result = { id: null, playback: null, embed: null };
     try {
       result = await uploadToVcdn(filePath, title, filename);
@@ -265,7 +287,9 @@ async function main() {
       console.warn("Telegram archive saved; VCDN playback upload failed:", error.message);
     }
     const lines = [`Telegram archive saved: ${title}`, archive.archive_url];
-    if (result.playback) lines.push(`Playback: ${result.playback}`);
+    if (result.playback) lines.push(`VCDN playback: ${result.playback}`);
+    if (stream?.player_url) lines.push(`ThunderGo player: ${stream.player_url}`);
+    if (stream?.raw_url) lines.push(`ThunderGo stream: ${stream.raw_url}`);
     await editTelegram(statusId, lines.join("\n"));
 
     const catalogPath = "data/catalog.json";
@@ -280,7 +304,11 @@ async function main() {
       description: String(metadata.description || ""),
       thumbnail: metadata.thumbnail || null,
       duration: Number.isFinite(metadata.duration) ? metadata.duration : null,
-      playback_url: result.playback || null,
+      playback_url: result.playback || stream?.raw_url || null,
+      player_url: stream?.player_url || null,
+      direct_stream_url: stream?.raw_url || null,
+      stream_provider: stream ? "thundergo" : null,
+      stream_hash: stream?.hash || null,
       archive_provider: "telegram",
       telegram_channel_id: archive.channel_id,
       telegram_message_id: archive.message_id,
