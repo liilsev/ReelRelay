@@ -55,9 +55,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install VCDN Node SDK
-        run: npm install --no-save @vcdn/node
-
       - name: Download and upload
         env:
           YOUTUBE_URL: ${{ inputs.url }}
