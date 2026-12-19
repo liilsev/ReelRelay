@@ -126,7 +126,7 @@ jobs:
           const completeResponse = await fetch(base + "/api/v1/upload/complete", {
             method: "POST",
             headers: headers({ "Content-Type": "application/json" }),
-            body: JSON.stringify({ upload_id: uploadId }),
+            body: JSON.stringify({ uploadId }),
             signal: AbortSignal.timeout(180000)
           });
           const complete = await readResponse(completeResponse, "Complete");
