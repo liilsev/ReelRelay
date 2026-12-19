@@ -11,6 +11,19 @@ on:
         description: Telegram chat ID
         required: true
         type: string
+      media_type:
+        description: Video type
+        required: true
+        type: choice
+        options:
+          - Movie
+          - Series
+          - Anime
+          - TV Show
+          - Documentary
+          - Short Film
+          - Music Video
+          - Other
       category:
         description: Content category
         required: true
@@ -64,6 +77,7 @@ jobs:
         env:
           MEDIA_URL: ${{ inputs.url }}
           CONTENT_CATEGORY: ${{ inputs.category }}
+          MEDIA_TYPE: ${{ inputs.media_type }}
           AUDIO_LANGUAGE: ${{ inputs.audio_language }}
           AUDIO_TYPE: ${{ inputs.audio_type }}
           SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
