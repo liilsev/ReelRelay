@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { Transform } from "node:stream";
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const vcdnKey = process.env.VCDN_API_KEY;
@@ -51,7 +52,7 @@ async function responseError(response, label) {
   throw new Error(`${label} failed (HTTP ${response.status}): ${body.slice(0, 250)}`);
 }
 
-async function uploadToVcdn(filePath, title, filename) {
+async function uploadToVcdn(filePath, title, filename, onProgress = async () => {}) {
   const stat = await fs.promises.stat(filePath);
   if (!stat.size) throw new Error("yt-dlp produced an empty file.");
 
@@ -67,7 +68,20 @@ async function uploadToVcdn(filePath, title, filename) {
     throw new Error("VCDN did not return a valid upload ID.");
   }
 
-  const stream = fs.createReadStream(filePath);
+  let sent = 0;
+  let lastUpdate = 0;
+  const progressStream = new Transform({
+    transform(chunk, encoding, callback) {
+      sent += chunk.length;
+      const now = Date.now();
+      if (now - lastUpdate >= 2500 || sent >= stat.size) {
+        lastUpdate = now;
+        Promise.resolve(onProgress(sent, stat.size)).catch(() => {});
+      }
+      callback(null, chunk);
+    },
+  });
+  const stream = fs.createReadStream(filePath).pipe(progressStream);
   const chunk = await fetch(`${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`, {
     method: "POST",
     headers: vcdnHeaders({
@@ -195,7 +209,7 @@ async function main() {
     const filePath = path.join(dir, filename);
 
     await editTelegram(statusId, `✅ Download complete: ${title}\n☁️ Uploading to VCDN…`);
-    const result = await uploadToVcdn(filePath, title, filename);
+    const result = await uploadToVcdn(filePath, title, filename, (sent, total) => editTelegram(statusId, `☁️ Uploading to VCDN: ${title}\\nProgress: ${Math.min(100, Math.floor(sent / total * 100))}%\\nTransferred: ${(sent / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`));
     const lines = [`Uploaded to VCDN: ${title}`];
     if (result.playback) lines.push(`Playback: ${result.playback}`);
     if (result.embed) lines.push(`Embed: ${result.embed}`);
