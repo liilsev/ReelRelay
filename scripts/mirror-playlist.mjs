@@ -17,6 +17,7 @@ const cookieData = process.env.YOUTUBE_COOKIES || "";
 const statePath = "data/mirror-state.json";
 const configPath = "data/mirror-config.json";
 const maxNew = Math.max(1, Math.min(20, Number(process.env.MAX_NEW_PER_RUN || 10)));
+const videoConcurrency = Math.max(1, Math.min(10, Number(process.env.VIDEO_CONCURRENCY || 10)));
 
 async function notify(message) {
   if (!botToken || !chatId) return;
@@ -125,41 +126,48 @@ async function main() {
     }
   }
   await notify(`ReelRelay mirror check: ${state.title}\nPlaylist videos: ${entries.length}\nNew videos queued: ${fresh.length}\nRemoved since last check: ${removed.length}`);
-  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-mirror-"));
   let succeeded = 0, failed = 0;
-  try {
-    for (const video of fresh) {
-      try {
-        await notify(`Mirroring ${video.position}/${entries.length}: ${video.title}`);
-        const output = path.join(dir, "%(id)s.%(ext)s");
-        await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720]+ba/b[height<=720]",
-          "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
-        const files = (await fs.promises.readdir(dir)).filter(n => /\.(mp4|mkv|webm)$/i.test(n));
-        const file = files.find(n => n.startsWith(video.id));
-        if (!file) throw new Error("Downloaded media file not found.");
-        const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);
-        let stream = null;
-        try {
-          stream = await registerTelegramArchive(archive);
-        } catch (error) {
-          console.warn("Telegram archive saved, but streaming registration failed:", error.message);
-        }
-        // The Telegram vault is the only media storage. Do not upload a
-        // second copy to VCDN; ThunderGo serves this exact Telegram message.
-        const playback = stream?.raw_url || null;
-        state.uploaded = state.uploaded || {};
-        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback || stream?.raw_url || null, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
-        await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
-        succeeded++;
-        await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
-      } catch (e) {
-        failed++;
-        await notify(`Could not mirror "${video.title}": ${String(e.message || e).slice(0, 500)}`);
-      }
+  let nextIndex = 0;
+  let stateWrite = Promise.resolve();
+  const saveState = () => {
+    stateWrite = stateWrite.then(() => fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n"));
+    return stateWrite;
+  };
+  async function processVideo(video) {
+    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-video-"));
+    try {
+      await notify(`Mirroring ${video.position}/${entries.length}: ${video.title}`);
+      const output = path.join(dir, "%(id)s.%(ext)s");
+      await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720]+ba/b[height<=720]", "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
+      const files = await fs.promises.readdir(dir);
+      const file = files.find(n => n.startsWith(video.id) && /\.(mp4|mkv|webm)$/i.test(n));
+      if (!file) throw new Error("Downloaded media file not found.");
+      const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);
+      let stream = null;
+      try { stream = await registerTelegramArchive(archive); }
+      catch (error) { console.warn("Telegram archive saved, but streaming registration failed:", error.message); }
+      const playback = stream?.raw_url || null;
+      state.uploaded = state.uploaded || {};
+      state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
+      await saveState();
+      succeeded++;
+      await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
+    } catch (e) {
+      failed++;
+      await notify(`Could not mirror "${video.title}": ${String(e.message || e).slice(0, 500)}`);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
     }
-  } finally {
-    await fs.promises.rm(dir, { recursive: true, force: true });
   }
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= fresh.length) return;
+      await processVideo(fresh[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(videoConcurrency, fresh.length) }, () => worker()));
+  await stateWrite;
   state.last_ids = nowIds;
   state.last_checked_at = new Date().toISOString();
   state.playlist_title = playlist.title || state.title;
