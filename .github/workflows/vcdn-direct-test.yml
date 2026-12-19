@@ -99,40 +99,28 @@ jobs:
           console.log("2/3 Upload binary file");
           console.log("File size: " + (stat.size / 1048576).toFixed(1) + " MiB");
           const started = Date.now();
-          const uploadResponse = await fetch(base + "/api/v1/upload/" + encodeURIComponent(uploadId) + "/chunk", {
-            method: "POST",
-            headers: headers({
-              "Content-Type": "application/octet-stream",
-              "Content-Length": String(stat.size)
-            }),
-            body: fs.createReadStream(file),
-            duplex: "half",
-            signal: AbortSignal.timeout(40 * 60 * 1000)
-          });
-          if (uploadResponse.status === 413) {
-            console.log("Chunk endpoint rejected the full file with HTTP 413; trying VCDN's separately documented multipart endpoint.");
-            const form = new FormData();
-            form.append("file", new Blob([await fs.promises.readFile(file)], { type: "video/mp4" }), path.basename(file));
-            form.append("title", title);
-            const alternate = await fetch("https://api.vcdn.me/videos", {
+          const chunkSize = 16 * 1024 * 1024;
+          let uploaded = 0;
+          let part = 0;
+          while (uploaded < stat.size) {
+            const length = Math.min(chunkSize, stat.size - uploaded);
+            const end = uploaded + length - 1;
+            part++;
+            console.log("Uploading chunk " + part + " (" + (length / 1048576).toFixed(1) + " MiB)");
+            const response = await fetch(base + "/api/v1/upload/" + encodeURIComponent(uploadId) + "/chunk", {
               method: "POST",
-              headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-              body: form,
-              signal: AbortSignal.timeout(40 * 60 * 1000)
+              headers: headers({
+                "Content-Type": "application/octet-stream",
+                "Content-Length": String(length)
+              }),
+              body: fs.createReadStream(file, { start: uploaded, end }),
+              duplex: "half",
+              signal: AbortSignal.timeout(10 * 60 * 1000)
             });
-            const alt = await readResponse(alternate, "VCDN multipart fallback");
-            const altVideo = alt.data?.video || alt.data || alt.video || alt;
-            const altId = altVideo.id || altVideo.video_id || alt.id || alt.video_id;
-            const altPlayback = altVideo.playback_url || altVideo.playback?.hls || alt.playback_url ||
-              (altId ? "https://stream.vcdn.me/" + altId + "/master.m3u8" : null);
-            if (!altId && !altPlayback) throw new Error("Multipart upload returned no video ID or playback URL.");
-            console.log("VCDN_VIDEO_ID=" + (altId || "unknown"));
-            console.log("VCDN_PLAYBACK_URL=" + (altPlayback || "not returned"));
-            console.log("VCDN_API_TEST_RESULT=SUCCESS");
-            process.exit(0);
+            await readResponse(response, "Upload chunk " + part);
+            uploaded += length;
           }
-          await readResponse(uploadResponse, "Binary upload");
-          console.log("Upload time: " + ((Date.now() - started) / 1000).toFixed(1) + " seconds");
+          console.log("Uploaded " + part + " chunks in " + ((Date.now() - started) / 1000).toFixed(1) + " seconds");
 
           console.log("3/3 Complete upload");
           const completeResponse = await fetch(base + "/api/v1/upload/complete", {
