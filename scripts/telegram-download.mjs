@@ -61,102 +61,6 @@ function assertVideoUrl(raw) {
   }
 }
 
-function vcdnHeaders(extra = {}) {
-  return {
-    authorization: `Bearer ${vcdnKey}`,
-    "x-api-key": vcdnKey,
-    accept: "application/json",
-    ...extra,
-  };
-}
-
-async function responseError(response, label) {
-  const body = await response.text().catch(() => "");
-  throw new Error(label + " failed (HTTP " + response.status + "): " + body.slice(0, 250));
-}
-
-async function vcdnFetch(url, options, label, timeoutMs = 180000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error("request timed out")), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } catch (error) {
-    const cause = error?.cause;
-    const detail = [error?.message, cause?.code, cause?.message].filter(Boolean).join(" / ");
-    throw new Error(label + " network request failed: " + (detail || "unknown fetch error"));
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function uploadToVcdn(filePath, title, filename, onProgress = async () => {}) {
-  const stat = await fs.promises.stat(filePath);
-  if (!stat.size) throw new Error("Downloader produced an empty file.");
-
-  await onProgress(0, stat.size, "Initializing VCDN upload…");
-  const initResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/init`, {
-    method: "POST",
-    headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
-  }, "VCDN upload initialization", 180000);
-  if (!initResponse.ok) await responseError(initResponse, "VCDN upload initialization");
-  const init = await initResponse.json();
-  const uploadId = init.upload_id || init.uploadId || init.id;
-  if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
-
-  // Cloudflare rejects large single-request bodies (HTTP 413). Use bounded,
-  // sequential 16 MiB requests to the VCDN chunk endpoint.
-  const chunkSize = 16 * 1024 * 1024;
-  let uploaded = 0;
-  let part = 0;
-  await onProgress(0, stat.size, "Uploading video to VCDN…");
-  while (uploaded < stat.size) {
-    const length = Math.min(chunkSize, stat.size - uploaded);
-    const end = uploaded + length - 1;
-    part += 1;
-    const response = await vcdnFetch(
-      `${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
-      {
-        method: "POST",
-        headers: vcdnHeaders({
-          "content-type": "application/octet-stream",
-          "content-length": String(length),
-        }),
-        body: fs.createReadStream(filePath, { start: uploaded, end }),
-        duplex: "half",
-      },
-      `VCDN upload chunk ${part}`,
-      10 * 60 * 1000
-    );
-    if (!response.ok) await responseError(response, `VCDN upload chunk ${part}`);
-    uploaded += length;
-    await onProgress(uploaded, stat.size, `Uploading video to VCDN… (chunk ${part})`);
-  }
-
-  await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
-  const completeResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/complete`, {
-    method: "POST",
-    headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ uploadId }),
-  }, "VCDN upload completion", 180000);
-  if (!completeResponse.ok) await responseError(completeResponse, "VCDN upload completion");
-  const responseText = await completeResponse.text();
-  let payload;
-  try { payload = JSON.parse(responseText); }
-  catch { throw new Error("VCDN completion returned non-JSON response: " + responseText.slice(0, 500)); }
-  const video = payload?.data?.video || payload?.data || payload?.video || payload?.result || payload;
-  const id = video.id || video.video_id || video.videoId || payload.id || payload.video_id || payload.videoId || null;
-  const playback = video.playback_url || video.playbackUrl ||
-    video.playback?.hls || video.playback?.url ||
-    payload.playback_url || payload.playbackUrl || payload.playback?.hls ||
-    (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
-  const embed = video.embed_url || video.embedUrl || video.playback?.embed ||
-    payload.embed_url || payload.embedUrl || payload.playback?.embed ||
-    (id ? `https://embed.vcdn.me/${id}` : null);
-  if (!playback) throw new Error("VCDN completion response had no recognizable video ID or playback URL: " + JSON.stringify(payload).slice(0, 700));
-  return { id, playback, embed };
-}
-
 async function runYtDlp(args, options = {}) {
   let cookieDir;
   const finalArgs = [...args];
@@ -307,7 +211,7 @@ async function main() {
     let catalog = { schema_version: 1, generated_at: new Date().toISOString(), videos: [] };
     try { catalog = JSON.parse(await fs.promises.readFile(catalogPath, "utf8")); } catch {}
     catalog.videos = Array.isArray(catalog.videos) ? catalog.videos : [];
-    catalog.videos = catalog.videos.filter(v => v.id !== String(result.id || metadata.id || title));
+    catalog.videos = catalog.videos.filter(v => v.id !== String(metadata.id || title));
     catalog.videos.push({
       id: String(metadata.id || title),
       title,
