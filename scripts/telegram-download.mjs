@@ -210,7 +210,7 @@ async function main() {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-"));
   try {
     const statusId = await telegram("⏳ ReelRelay job started.\nFetching YouTube video information…");
-    const common = ["--no-playlist"];
+    const common = ["--no-playlist", "--js-runtimes", "deno"];
     const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], {
       maxBuffer: 8 * 1024 * 1024, timeout: 120000,
     });
