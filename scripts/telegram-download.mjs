@@ -9,7 +9,7 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const vcdnKey = process.env.VCDN_API_KEY;
 const vcdnBase = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
-const cookieHeader = process.env.YOUTUBE_COOKIES?.trim();
+const cookieData = process.env.YOUTUBE_COOKIES?.trim();
 
 async function telegram(text) {
   if (!botToken || !chatId) return;
@@ -89,6 +89,21 @@ async function uploadToVcdn(filePath, title, filename) {
   return { id, playback, embed };
 }
 
+async function runYtDlp(args, options = {}) {
+  if (!cookieData) return execFileAsync("yt-dlp", args, options);
+  if (!cookieData.includes("# Netscape HTTP Cookie File") && !cookieData.includes("# HTTP Cookie File")) {
+    throw new Error("YOUTUBE_COOKIES must contain a Netscape-format cookies.txt export, not a single Cookie header.");
+  }
+  const cookieDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-cookies-"));
+  const cookieFile = path.join(cookieDir, "cookies.txt");
+  try {
+    await fs.promises.writeFile(cookieFile, cookieData + "\n", { mode: 0o600 });
+    return await execFileAsync("yt-dlp", [...args, "--cookies", cookieFile], options);
+  } finally {
+    await fs.promises.rm(cookieDir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const url = process.env.YOUTUBE_URL;
   const quality = process.env.VIDEO_QUALITY || "720p";
@@ -100,9 +115,8 @@ async function main() {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-"));
   try {
     const common = ["--no-playlist", "--no-warnings", "--no-progress"];
-    if (cookieHeader) common.push("--add-headers", `Cookie: ${cookieHeader}`);
 
-    const info = await execFileAsync("yt-dlp", [...common, "--dump-single-json", "--skip-download", url], {
+    const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", url], {
       maxBuffer: 8 * 1024 * 1024,
       timeout: 120000,
     });
@@ -115,7 +129,7 @@ async function main() {
 
     const args = [...common, "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
     await telegram(`Starting download: ${title}`);
-    await execFileAsync("yt-dlp", args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000 });
+    await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000 });
 
     const files = (await fs.promises.readdir(dir)).filter((name) => /\.(mp4|mkv|webm|m4a|mp3)$/i.test(name));
     if (!files.length) throw new Error("yt-dlp finished but no media file was found.");
