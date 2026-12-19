@@ -96,81 +96,37 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const initResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/init`, {
     method: "POST",
     headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
+    body: JSON.stringify({ filename, title: title || filename }),
   }, "VCDN upload initialization", 180000);
   if (!initResponse.ok) await responseError(initResponse, "VCDN upload initialization");
   const init = await initResponse.json();
   const uploadId = init.upload_id || init.uploadId || init.id;
   if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  // Keep requests below Cloudflare's request-body ceiling. VCDN's public API
-  // documents this endpoint but not parallel offsets, so preserve file order.
-  const chunkSize = 16 * 1024 * 1024;
-  const totalChunks = Math.ceil(stat.size / chunkSize);
-  const handle = await fs.promises.open(filePath, "r");
-  let sent = 0;
-  const startedAt = Date.now();
-  let lastProgressAt = 0;
-  try {
-    for (let chunkIndex = 0; sent < stat.size; chunkIndex++) {
-      const length = Math.min(chunkSize, stat.size - sent);
-      const buffer = Buffer.allocUnsafe(length);
-      const { bytesRead } = await handle.read(buffer, 0, length, sent);
-      if (bytesRead !== length) throw new Error("Unexpected end of file while reading upload chunk.");
-
-      let response;
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        await onProgress(sent, stat.size,
-          `Uploading chunk ${chunkIndex + 1}/${totalChunks} (attempt ${attempt}/3)…`);
-        try {
-          response = await vcdnFetch(
-            `${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
-            {
-              method: "POST",
-              headers: vcdnHeaders({
-                "content-type": "application/octet-stream",
-                "content-length": String(bytesRead),
-              }),
-              body: buffer.subarray(0, bytesRead),
-            },
-            `VCDN upload chunk ${chunkIndex + 1}/${totalChunks}`,
-            5 * 60 * 1000
-          );
-          if (response.ok) break;
-          const body = await response.text().catch(() => "");
-          if (response.status < 500 && response.status !== 429) {
-            throw new Error(`VCDN chunk ${chunkIndex + 1} failed (HTTP ${response.status}): ${body.slice(0, 400)}`);
-          }
-          if (attempt === 3) throw new Error(`VCDN chunk ${chunkIndex + 1} failed after retries (HTTP ${response.status}): ${body.slice(0, 400)}`);
-        } catch (error) {
-          if (attempt === 3 || /HTTP 4\d\d/.test(error?.message || "")) throw error;
-          console.warn(`VCDN chunk ${chunkIndex + 1} attempt ${attempt}/3 failed: ${error?.message || error}`);
-        }
-        await new Promise(resolve => setTimeout(resolve, attempt * 1500));
-      }
-      if (!response?.ok) throw new Error(`VCDN chunk ${chunkIndex + 1} did not complete.`);
-
-      sent += bytesRead;
-      const now = Date.now();
-      if (now - lastProgressAt >= 1500 || sent === stat.size) {
-        lastProgressAt = now;
-        const elapsed = Math.max(0.001, (now - startedAt) / 1000);
-        const mbps = sent / 1048576 / elapsed;
-        const eta = sent > 0 ? Math.ceil((stat.size - sent) / (sent / elapsed)) : null;
-        await onProgress(sent, stat.size, "Uploading",
-          mbps.toFixed(2) + " MB/s (" + (mbps * 8).toFixed(1) + " Mbps)",
-          eta, chunkIndex + 1, totalChunks, elapsed);
-      }
-    }
-  } finally {
-    await handle.close();
-  }
+  // Use one binary request as shown in VCDN's published API example.
+  // The public docs do not define chunk offsets or part-number headers.
+  await onProgress(0, stat.size, "Uploading video to VCDN…");
+  const uploadResponse = await vcdnFetch(
+    `${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
+    {
+      method: "POST",
+      headers: vcdnHeaders({
+        "content-type": "application/octet-stream",
+        "content-length": String(stat.size),
+      }),
+      body: fs.createReadStream(filePath),
+      duplex: "half",
+    },
+    "VCDN video upload",
+    30 * 60 * 1000
+  );
+  if (!uploadResponse.ok) await responseError(uploadResponse, "VCDN video upload");
 
   await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
   const completeResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/complete`, {
     method: "POST",
     headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ uploadId }),
+    body: JSON.stringify({ upload_id: uploadId }),
   }, "VCDN upload completion", 180000);
   if (!completeResponse.ok) await responseError(completeResponse, "VCDN upload completion");
   const responseText = await completeResponse.text();
