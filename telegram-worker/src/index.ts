@@ -55,11 +55,16 @@ async function dispatch(env: Env, workflow: string, inputs: Record<string,string
   if (response.status !== 204) throw new Error(`GitHub workflow dispatch failed (${response.status}): ${(await response.text()).slice(0,300)}`);
 }
 function safeMediaUrl(raw: string): string | null {
+  // Telegram replies can include surrounding whitespace or punctuation copied
+  // alongside a link. Extract the URL instead of requiring the whole message
+  // to be exactly one URL.
+  const match = raw.trim().match(/https?:\\/\\/[^\\s<>]+/i);
+  if (!match) return null;
+  const candidate = match[0].replace(/[),.!?;:'"\\]}>]+$/g, "");
   try {
-    const u = new URL(raw);
+    const u = new URL(candidate);
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-    if (u.username || u.password || ["localhost","127.0.0.1","0.0.0.0"].includes(u.hostname)) return null;
-    const host = u.hostname.toLowerCase().replace(/^www\\./, "");
+    if (u.username || u.password || ["localhost","127.0.0.1","0.0.0.0"].includes(u.hostname.toLowerCase())) return null;
     return u.toString();
   } catch { return null; }
 }
