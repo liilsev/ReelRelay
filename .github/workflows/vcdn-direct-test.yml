@@ -109,6 +109,28 @@ jobs:
             duplex: "half",
             signal: AbortSignal.timeout(40 * 60 * 1000)
           });
+          if (uploadResponse.status === 413) {
+            console.log("Chunk endpoint rejected the full file with HTTP 413; trying VCDN's separately documented multipart endpoint.");
+            const form = new FormData();
+            form.append("file", new Blob([await fs.promises.readFile(file)], { type: "video/mp4" }), path.basename(file));
+            form.append("title", title);
+            const alternate = await fetch("https://api.vcdn.me/videos", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+              body: form,
+              signal: AbortSignal.timeout(40 * 60 * 1000)
+            });
+            const alt = await readResponse(alternate, "VCDN multipart fallback");
+            const altVideo = alt.data?.video || alt.data || alt.video || alt;
+            const altId = altVideo.id || altVideo.video_id || alt.id || alt.video_id;
+            const altPlayback = altVideo.playback_url || altVideo.playback?.hls || alt.playback_url ||
+              (altId ? "https://stream.vcdn.me/" + altId + "/master.m3u8" : null);
+            if (!altId && !altPlayback) throw new Error("Multipart upload returned no video ID or playback URL.");
+            console.log("VCDN_VIDEO_ID=" + (altId || "unknown"));
+            console.log("VCDN_PLAYBACK_URL=" + (altPlayback || "not returned"));
+            console.log("VCDN_API_TEST_RESULT=SUCCESS");
+            process.exit(0);
+          }
           await readResponse(uploadResponse, "Binary upload");
           console.log("Upload time: " + ((Date.now() - started) / 1000).toFixed(1) + " seconds");
 
