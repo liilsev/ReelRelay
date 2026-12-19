@@ -314,7 +314,7 @@ async function main() {
       description: String(metadata.description || ""),
       thumbnail: metadata.thumbnail || null,
       duration: Number.isFinite(metadata.duration) ? metadata.duration : null,
-      playback_url: result.playback || stream?.raw_url || null,
+      playback_url: stream?.raw_url || null,
       player_url: stream?.player_url || null,
       direct_stream_url: stream?.raw_url || null,
       stream_urls: stream?.stream_urls || [],
