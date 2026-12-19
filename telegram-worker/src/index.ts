@@ -47,7 +47,7 @@ async function answerCallback(env: Env, id: string) {
 async function cancelWorkflow(env: Env, workflow: string, since: number) {
   const headers = { accept: "application/vnd.github+json", authorization: "Bearer " + env.GITHUB_TOKEN, "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Telegram-Bot" };
   const base = "https://api.github.com/repos/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO;
-  const list = await fetch(base + "/actions/runs?status=in_progress&per_page=20", { headers });
+  const list = await fetch(base + "/actions/runs?per_page=20", { headers });
   if (!list.ok) throw new Error("Could not find active jobs (GitHub HTTP " + list.status + "). Check GITHUB_TOKEN Actions read/write access.");
   const data: any = await list.json();
   const run = (data.workflow_runs || []).filter((item: any) => item.path === ".github/workflows/" + workflow && ["in_progress", "queued"].includes(item.status) && Math.floor(Date.parse(item.created_at) / 1000) >= since - 5).sort((a: any, b: any) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
