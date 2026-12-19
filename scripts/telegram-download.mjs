@@ -67,9 +67,12 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const uploadId = init.upload_id || init.uploadId || init.id;
   if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  const chunkSize = 8 * 1024 * 1024;
+  // Larger bounded requests reduce per-request overhead without risking the
+  // HTTP 413 failures seen with one-shot uploads.
+  const chunkSize = 32 * 1024 * 1024;
   const handle = await fs.promises.open(filePath, "r");
   let sent = 0;
+  let lastProgressAt = 0;
   try {
     while (sent < stat.size) {
       const length = Math.min(chunkSize, stat.size - sent);
@@ -83,7 +86,13 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
       });
       if (!chunkResponse.ok) await responseError(chunkResponse, `VCDN upload chunk at byte ${sent}`);
       sent += bytesRead;
-      await onProgress(sent, stat.size);
+      const now = Date.now();
+      // Telegram edits are status updates, not part of the data path.
+      // Avoid making every chunk wait on a Telegram API round-trip.
+      if (now - lastProgressAt >= 5000 || sent === stat.size) {
+        lastProgressAt = now;
+        await onProgress(sent, stat.size);
+      }
     }
   } finally {
     await handle.close();
