@@ -207,7 +207,8 @@ async function main() {
     const common = ["--no-playlist", "--js-runtimes", "deno"];
     // YouTube currently breaks the tv_downgraded client for some cookie sessions.
     // Keep the normal client set and add web_embedded as the supported fallback.
-    if (cookieData) common.push("--extractor-args", "youtube:player_client=default,web_embedded");
+    if (cookieData) common.push("--extractor-args", "youtube:player_client=default,-web_embedded");
+    common.push("--remote-components", "ejs:github");
     const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], {
       maxBuffer: 8 * 1024 * 1024, timeout: 120000,
     });
