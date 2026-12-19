@@ -73,6 +73,25 @@ async function dispatchDownload(env: Env, url: string, chatId: number) {
   }
 }
 
+async function dispatchMirror(env: Env, url: string, chatId: number) {
+  const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/telegram-mirror.yml/dispatches`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      "content-type": "application/json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "ReelRelay-Telegram-Bot",
+    },
+    body: JSON.stringify({ ref: "main", inputs: { playlist_url: url, chat_id: String(chatId) } }),
+  });
+  if (response.status !== 204) {
+    const detail = await response.text();
+    throw new Error(`GitHub mirror dispatch failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") {
@@ -109,6 +128,19 @@ export default {
         );
       } else if (text === "/status") {
         await reply(env, message.chat.id, "ReelRelay bot is online. GitHub Actions will process queued downloads.");
+      } else if (text.startsWith("/mirror ")) {
+        const url = text.slice("/mirror ".length).trim();
+        let valid = false;
+        try {
+          const parsed = new URL(url);
+          valid = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(parsed.hostname) && parsed.searchParams.has("list");
+        } catch {}
+        if (!valid) {
+          await reply(env, message.chat.id, "Send a valid YouTube playlist URL containing a list= parameter.");
+        } else {
+          await dispatchMirror(env, url, message.chat.id);
+          await reply(env, message.chat.id, "Playlist mirror configured and queued. I'll check it automatically every 6 hours and upload new videos to VCDN.");
+        }
       } else if (text.startsWith("/download ")) {
         const url = text.slice("/download ".length).trim();
         if (!isYouTubeVideoUrl(url)) {
