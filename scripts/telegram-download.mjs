@@ -274,7 +274,7 @@ async function main() {
       description: String(metadata.description || ""),
       thumbnail: metadata.thumbnail || null,
       duration: Number.isFinite(metadata.duration) ? metadata.duration : null,
-      playback_url: result.playback || null,\n      archive_provider: "telegram",\n      telegram_channel_id: archive.channel_id,\n      telegram_message_id: archive.message_id,\n      archive_url: archive.archive_url,\n      telegram_document_id: archive.document_id,
+      playback_url: result.playback || null,\n      archive_provider: "telegram",\n      telegram_channel_id: archive.channel_id,\n      telegram_message_id: archive.message_id,\n      archive_url: archive.archive_url,\n      telegram_document_id: archive.document_id,\n      archive_provider: "telegram",\n      telegram_channel_id: archive.channel_id,\n      telegram_message_id: archive.message_id,\n      archive_url: archive.archive_url,\n      telegram_document_id: archive.document_id,
       category: contentCategory,
       audio_language: audioLanguage,
       audio_type: audioType,
