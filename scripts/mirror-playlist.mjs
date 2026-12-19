@@ -182,10 +182,15 @@ async function main() {
         const file = files.find(n => n.startsWith(video.id));
         if (!file) throw new Error("Downloaded media file not found.");
         const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);
-        const stream = await registerTelegramArchive(archive);
-        let playback = null;
-        try { playback = await upload(path.join(dir, file), video.title.slice(0, 240), file); }
-        catch (error) { await notify(`Telegram archive saved, but VCDN playback upload failed for "${video.title}": ${String(error.message || error).slice(0, 350)}`); }
+        let stream = null;
+        try {
+          stream = await registerTelegramArchive(archive);
+        } catch (error) {
+          console.warn("Telegram archive saved, but streaming registration failed:", error.message);
+        }
+        // The Telegram vault is the only media storage. Do not upload a
+        // second copy to VCDN; ThunderGo serves this exact Telegram message.
+        const playback = stream?.raw_url || null;
         state.uploaded = state.uploaded || {};
         state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback || stream?.raw_url || null, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
         await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
