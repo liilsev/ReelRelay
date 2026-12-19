@@ -106,7 +106,7 @@ async function runYtDlp(args, options = {}) {
 
 async function main() {
   const url = process.env.YOUTUBE_URL;
-  const quality = process.env.VIDEO_QUALITY || "720p";
+  const quality = process.env.VIDEO_QUALITY || "best";
   if (!url || !botToken || !chatId || !vcdnKey) {
     throw new Error("Missing required workflow inputs or secrets.");
   }
