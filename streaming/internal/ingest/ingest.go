@@ -230,11 +230,6 @@ func (in *Ingester) RegisterExisting(ctx context.Context, messageID int32) Resul
 	if key == "" || size <= 0 || !ok {
 		return Result{Err: errors.New("vault media metadata is incomplete")}
 	}
-	if existing, findErr := in.store.FindFileByKey(ctx, key); findErr != nil {
-		return Result{Err: fmt.Errorf("checking existing streaming record: %w", findErr)}
-	} else if existing != nil {
-		return Result{File: existing, Reused: true}
-	}
 	now := time.Now()
 	rec := store.FileRecord{
 		FileKey: key, Hash: deterministicHash(key), FileName: name,
@@ -242,9 +237,35 @@ func (in *Ingester) RegisterExisting(ctx context.Context, messageID int32) Resul
 		VaultMsgID: messageID, DCID: tgutil.ExtractDcID(msg),
 		CreatedAt: now, LastSeenAt: now,
 	}
+	if existing, findErr := in.store.FindFileByKey(ctx, key); findErr != nil {
+		return Result{Err: fmt.Errorf("checking existing streaming record: %w", findErr)}
+	} else if existing != nil {
+		valid, validateErr := in.validateCanonicalRecord(ctx, primary, existing)
+		if validateErr != nil {
+			return Result{Err: fmt.Errorf("validating existing streaming record: %w", validateErr)}
+		}
+		if valid {
+			return Result{File: existing, Reused: true}
+		}
+		// The stable file key exists, but its old vault message is stale.
+		// Point the record at this verified message already in ReelRelay's vault.
+		if err := in.store.ReplaceFile(ctx, rec); err != nil {
+			return Result{Err: fmt.Errorf("replacing stale streaming metadata: %w", err)}
+		}
+		return Result{File: &rec, Reused: true}
+	}
 	if err := in.store.InsertFile(ctx, rec); err != nil {
 		if existing, findErr := in.store.FindFileByKey(ctx, key); findErr == nil && existing != nil {
-			return Result{File: existing, Reused: true}
+			valid, validateErr := in.validateCanonicalRecord(ctx, primary, existing)
+			if validateErr != nil {
+				return Result{Err: fmt.Errorf("validating concurrent streaming record: %w", validateErr)}
+			}
+			if valid {
+				return Result{File: existing, Reused: true}
+			}
+			if replaceErr := in.store.ReplaceFile(ctx, rec); replaceErr == nil {
+				return Result{File: &rec, Reused: true}
+			}
 		}
 		return Result{Err: fmt.Errorf("saving streaming metadata: %w", err)}
 	}
