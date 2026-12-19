@@ -209,6 +209,7 @@ async function main() {
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-"));
   try {
+    const statusId = await telegram("⏳ ReelRelay job started.\nFetching YouTube video information…");
     const common = ["--no-playlist"];
     const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], {
       maxBuffer: 8 * 1024 * 1024, timeout: 120000,
@@ -220,7 +221,7 @@ async function main() {
     const format = `bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]`;
 
     const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
-    const statusId = await telegram(`⏳ Starting download: ${title}\nPreparing media source…`);
+    await editTelegram(statusId, `⏳ Starting download: ${title}\nPreparing media source…`);
     try {
       await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000, onProgress: p => editTelegram(statusId, `📥 Downloading: ${title}\nProgress: ${p.percent}\nSize: ${p.downloaded}${p.total ? ` / ${p.total}` : ""}\nSpeed: ${p.speed || "—"}\nETA: ${p.eta || "—"}`) });
     } catch (downloadError) {
