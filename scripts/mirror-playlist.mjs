@@ -33,6 +33,7 @@ async function upload(file, title, filename) {
   const stat = await fs.promises.stat(file);
   if (!stat.size) throw new Error("Downloaded video is empty.");
 
+  await notify("Preparing VCDN upload: " + title + " | File size: " + (stat.size / 1048576).toFixed(1) + " MB");
   const initResponse = await fetch(`${base}/api/v1/upload/init`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
@@ -48,7 +49,8 @@ async function upload(file, title, filename) {
   const chunkSize = 32 * 1024 * 1024;
   const handle = await fs.promises.open(file, "r");
   let sent = 0;
-  let lastProgressAt = 0;
+  const uploadStartedAt = Date.now();
+  let lastProgressAt = uploadStartedAt;
   try {
     while (sent < stat.size) {
       const length = Math.min(chunkSize, stat.size - sent);
@@ -64,9 +66,18 @@ async function upload(file, title, filename) {
       sent += bytesRead;
       const now = Date.now();
       // Don't serialize every chunk behind a Telegram notification request.
-      if (now - lastProgressAt >= 5000 || sent === stat.size) {
+      if (now - lastProgressAt >= 3000 || sent === stat.size) {
         lastProgressAt = now;
-        await notify(`VCDN upload progress: ${Math.floor(sent / stat.size * 100)}% (${(sent / 1048576).toFixed(1)} / ${(stat.size / 1048576).toFixed(1)} MB) — ${title}`);
+        const elapsed = Math.max(0.001, (now - uploadStartedAt) / 1000);
+        const mbps = sent / 1048576 / elapsed;
+        const eta = sent > 0 ? Math.ceil((stat.size - sent) / (sent / elapsed)) : null;
+        const message = "VCDN upload: " + title +
+          " | " + Math.floor(sent / stat.size * 100) + "%" +
+          " | " + (sent / 1048576).toFixed(1) + " / " + (stat.size / 1048576).toFixed(1) + " MB" +
+          " | " + mbps.toFixed(2) + " MB/s (" + (mbps * 8).toFixed(1) + " Mbps)" +
+          " | chunk " + Math.ceil(sent / chunkSize) + "/" + Math.ceil(stat.size / chunkSize) +
+          " | ETA " + (eta == null ? "calculating" : Math.floor(eta / 60) + "m " + (eta % 60) + "s");
+        await notify(message);
       }
     }
   } finally {
