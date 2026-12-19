@@ -17,9 +17,9 @@ This is a serverless, small-file mode for ReelRelay. It runs in the existing Clo
 - This is a small-file bridge, not unlimited movie hosting. It does not solve large-file Telegram MTProto streaming.
 - Actual byte-range seeking depends on Telegram's file endpoint honoring Range. Test with a real client before relying on seeking.
 
-## Cloudflare secrets
+## Configuration
 
-The existing deploy workflow now reads these GitHub Actions secrets:
+The existing deploy workflow uses these GitHub Actions secrets:
 
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
@@ -27,8 +27,9 @@ The existing deploy workflow now reads these GitHub Actions secrets:
 - `REELRELAY_GITHUB_PAT`
 - `TELEGRAM_USER_ID`
 - `WEBHOOK_SECRET`
-- `STORE_CHANNEL_ID` — optional Worker secret containing the numeric private channel ID, including the `-100` prefix. Add the bot as an administrator with permission to post messages. Configure it in Cloudflare Workers → Settings → Variables and Secrets, or with `wrangler secret put STORE_CHANNEL_ID`.
 
-If you do not configure `STORE_CHANNEL_ID`, channel archiving is skipped. The Worker still returns a link for an eligible upload.
+Optional channel archiving uses `STORE_CHANNEL_ID`. This is a Cloudflare Worker secret, not a GitHub Actions secret. Set it in Cloudflare Workers → your ReelRelay Worker → Settings → Variables and Secrets, or with `wrangler secret put STORE_CHANNEL_ID`. Use the numeric private channel ID including the `-100` prefix, and add the bot as a channel administrator with permission to post messages.
+
+If `STORE_CHANNEL_ID` is not configured, channel archiving is skipped. The Worker still returns a link for an eligible upload.
 
 Deploy by merging this branch to `main`, then run the existing **Deploy ReelRelay Telegram Worker** workflow. Configure the Telegram webhook to the deployed Worker URL with the same webhook secret. Never put bot tokens or API keys in source files.
