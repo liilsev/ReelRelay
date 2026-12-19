@@ -15,7 +15,19 @@ export async function uploadToTelegramStorage(filePath, title, caption = "") {
   try {
     await client.connect();
     if (!await client.checkAuthorization()) throw new Error("Telegram MTProto session is not authorized; regenerate TELEGRAM_SESSION_STRING.");
-    const entity = await client.getEntity(channelId);
+    // A private channel has no public username. Resolve it from the account's
+    // dialog list so the MTProto session has a cached InputPeer for the channel.
+    let entity = null;
+    const dialogs = await client.getDialogs({ limit: 500 });
+    for (const dialog of dialogs) {
+      if (dialog.entity && String(await client.getPeerId(dialog.entity)) === String(channelId)) {
+        entity = dialog.entity;
+        break;
+      }
+    }
+    if (!entity) {
+      throw new Error("The archive channel was not found in this Telegram account's recent dialogs. Open the private channel in Telegram using the same account as the session, then retry.");
+    }
     const message = await client.sendFile(entity, {
       file: filePath,
       caption: [title, caption].filter(Boolean).join("\\n").slice(0, 1024),
