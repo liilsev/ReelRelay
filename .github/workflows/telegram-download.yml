@@ -17,6 +17,7 @@ on:
         default: best
         type: choice
         options:
+          - 360p
           - 480p
           - 720p
           - best
