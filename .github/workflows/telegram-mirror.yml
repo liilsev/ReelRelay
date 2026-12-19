@@ -22,6 +22,7 @@ on:
           - TV Show
           - Documentary
           - Short Film
+          - Short Drama
           - Music Video
           - Other
       category:
