@@ -160,3 +160,5 @@ export default {
     return new Response("OK");
   },
 };
+
+// Redeploy after refreshing the GitHub Actions dispatch token.
