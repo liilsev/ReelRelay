@@ -118,23 +118,35 @@ async function yt(args, options = {}) {
 }
 
 async function registerTelegramArchive(archive) {
-  const streamBase = (process.env.REELRELAY_STREAM_URL || "").replace(/\\/+$/, "");
+  const bases = (process.env.REELRELAY_STREAM_URL || "").split(",").map(x => x.trim().replace(/\\/+$/, "")).filter(Boolean);
   const secret = process.env.REELRELAY_REGISTER_SECRET || "";
-  if (!streamBase || !secret) {
-    console.warn("ThunderGo streaming registration skipped: streaming URL or registration secret is missing.");
+  if (!bases.length || !secret) {
+    console.warn("ThunderGo streaming registration skipped: REELRELAY_STREAM_URL or REELRELAY_REGISTER_SECRET is missing.");
     return null;
   }
-  const response = await fetch(streamBase + "/api/register", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer " + secret },
-    body: JSON.stringify({ channel_id: Number(archive.channel_id), message_id: Number(archive.message_id) }),
-    signal: AbortSignal.timeout(60000),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.raw_url) throw new Error("ThunderGo registration failed (HTTP " + response.status + "): " + JSON.stringify(payload).slice(0, 350));
-  return payload;
+  const registered = [];
+  for (const base of bases) {
+    try {
+      const response = await fetch(base + "/api/register", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + secret },
+        body: JSON.stringify({ channel_id: Number(archive.channel_id), message_id: Number(archive.message_id) }),
+        signal: AbortSignal.timeout(60000),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.raw_url) throw new Error("HTTP " + response.status + " " + JSON.stringify(payload).slice(0, 250));
+      registered.push(payload);
+    } catch (error) {
+      console.warn("ThunderGo registration failed for " + base + ": " + (error?.message || error));
+    }
+  }
+  if (!registered.length) throw new Error("No ReelRelay streaming gateway could register the existing Telegram message.");
+  return {
+    ...registered[0],
+    stream_urls: registered.map(x => x.raw_url),
+    player_urls: registered.map(x => x.player_url),
+  };
 }
-
 async function main() {
   if (!botToken || !chatId) throw new Error("Missing Telegram notification settings.");
   let config = {};
@@ -175,7 +187,7 @@ async function main() {
         try { playback = await upload(path.join(dir, file), video.title.slice(0, 240), file); }
         catch (error) { await notify(`Telegram archive saved, but VCDN playback upload failed for "${video.title}": ${String(error.message || error).slice(0, 350)}`); }
         state.uploaded = state.uploaded || {};
-        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback || stream?.raw_url || null, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
+        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback || stream?.raw_url || null, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
         await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
         succeeded++;
         await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
@@ -198,7 +210,7 @@ async function main() {
       id: video.id, title: video.title, description: video.description || saved.description || "",
       thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
       channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
-      playback_url: saved.playback_url, player_url: saved.player_url || null, direct_stream_url: saved.direct_stream_url || null, stream_provider: saved.stream_provider || null, stream_hash: saved.stream_hash || null, archive_provider: saved.archive_provider || "telegram", telegram_channel_id: saved.telegram_channel_id, telegram_message_id: saved.telegram_message_id, archive_url: saved.archive_url, telegram_document_id: saved.telegram_document_id, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
+      playback_url: saved.playback_url, player_url: saved.player_url || null, direct_stream_url: saved.direct_stream_url || null, stream_urls: saved.stream_urls || [], player_urls: saved.player_urls || [], stream_provider: saved.stream_provider || null, stream_hash: saved.stream_hash || null, archive_provider: saved.archive_provider || "telegram", telegram_channel_id: saved.telegram_channel_id, telegram_message_id: saved.telegram_message_id, archive_url: saved.archive_url, telegram_document_id: saved.telegram_document_id, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
       category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
     };
   });
