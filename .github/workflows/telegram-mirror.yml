@@ -56,7 +56,7 @@ jobs:
           AUDIO_TYPE: ${{ inputs.audio_type }}
           SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
         run: |
-          node -e 'const fs=require("fs"); const u=new URL(process.env.PLAYLIST_URL); if(!["http:","https:"].includes(u.protocol)) process.exit(2); fs.mkdirSync("data",{recursive:true}); fs.writeFileSync("data/mirror-config.json",JSON.stringify({playlist_url:u.toString(),chat_id:process.env.CHAT_ID,category:process.env.CONTENT_CATEGORY,audio_language:process.env.AUDIO_LANGUAGE,audio_type:process.env.AUDIO_TYPE,subtitles:process.env.SUBTITLE_LANGUAGES},null,2)+"\\n")'
+          node -e 'const fs=require("fs"); const u=new URL(process.env.PLAYLIST_URL); if(!["http:","https:"].includes(u.protocol)) process.exit(2); fs.mkdirSync("data",{recursive:true}); fs.writeFileSync("data/mirror-config.json",JSON.stringify({playlist_url:u.toString(),chat_id:process.env.CHAT_ID,category:process.env.CONTENT_CATEGORY,audio_language:process.env.AUDIO_LANGUAGE,audio_type:process.env.AUDIO_TYPE,subtitles:process.env.SUBTITLE_LANGUAGES},null,2)+"\n")'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/mirror-config.json
