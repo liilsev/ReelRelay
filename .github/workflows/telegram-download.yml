@@ -57,6 +57,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install official VCDN Node.js SDK
+        run: |
+          npm init -y
+          npm install --no-save @vcdn/node
+
       - name: Download and upload
         env:
           MEDIA_URL: ${{ inputs.url }}
