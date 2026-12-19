@@ -103,25 +103,36 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const uploadId = init.upload_id || init.uploadId || init.id;
   if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  // Send the complete file in one request (no application-level chunking).
+  // Cloudflare rejects large single-request bodies (HTTP 413). Use bounded,
+  // sequential 16 MiB requests to the VCDN chunk endpoint.
+  const chunkSize = 16 * 1024 * 1024;
+  let uploaded = 0;
+  let part = 0;
   await onProgress(0, stat.size, "Uploading video to VCDN…");
-  const uploadResponse = await vcdnFetch(
-    `${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
-    {
-      method: "POST",
-      headers: vcdnHeaders({
-        "content-type": "application/octet-stream",
-        "content-length": String(stat.size),
-      }),
-      body: fs.createReadStream(filePath),
-      duplex: "half",
-    },
-    "VCDN file upload",
-    30 * 60 * 1000
-  );
-  if (!uploadResponse.ok) await responseError(uploadResponse, "VCDN file upload");
-  await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
+  while (uploaded < stat.size) {
+    const length = Math.min(chunkSize, stat.size - uploaded);
+    const end = uploaded + length - 1;
+    part += 1;
+    const response = await vcdnFetch(
+      `${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
+      {
+        method: "POST",
+        headers: vcdnHeaders({
+          "content-type": "application/octet-stream",
+          "content-length": String(length),
+        }),
+        body: fs.createReadStream(filePath, { start: uploaded, end }),
+        duplex: "half",
+      },
+      `VCDN upload chunk ${part}`,
+      10 * 60 * 1000
+    );
+    if (!response.ok) await responseError(response, `VCDN upload chunk ${part}`);
+    uploaded += length;
+    await onProgress(uploaded, stat.size, `Uploading video to VCDN… (chunk ${part})`);
+  }
 
+  await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
   const completeResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/complete`, {
     method: "POST",
     headers: vcdnHeaders({ "content-type": "application/json" }),
