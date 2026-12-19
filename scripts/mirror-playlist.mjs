@@ -79,7 +79,7 @@ async function main() {
   const info = await yt(["--flat-playlist", "--dump-single-json", "--skip-download", "--ignore-no-formats-error", "--no-warnings", url]);
   const playlist = JSON.parse(info.stdout);
   const entries = (playlist.entries || []).filter(v => v && v.id).map((v, i) => ({
-    id: String(v.id), title: String(v.title || v.id), url: `https://www.youtube.com/watch?v=${v.id}`, position: i + 1
+    id: String(v.id), title: String(v.title || v.id), description: String(v.description || ""), thumbnail: v.thumbnail || (Array.isArray(v.thumbnails) ? v.thumbnails.at(-1)?.url : null) || null, duration: Number.isFinite(v.duration) ? v.duration : null, channel: String(v.channel || v.uploader || ""), url: `https://www.youtube.com/watch?v=${v.id}`, position: i + 1
   }));
   if (!entries.length) throw new Error("No accessible videos were found in this playlist.");
   let state = { playlist_id: playlist.id || parsed.searchParams.get("list"), title: playlist.title || "YouTube playlist", uploaded: {}, last_ids: [] };
@@ -104,7 +104,7 @@ async function main() {
         if (!file) throw new Error("Downloaded media file not found.");
         const playback = await upload(path.join(dir, file), video.title.slice(0, 240), file);
         state.uploaded = state.uploaded || {};
-        state.uploaded[video.id] = { title: video.title, position: video.position, playback_url: playback, mirrored_at: new Date().toISOString() };
+        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, quality: "720p", mirrored_at: new Date().toISOString() };
         await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
         succeeded++;
         await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
