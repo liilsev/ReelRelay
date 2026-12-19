@@ -208,7 +208,7 @@ async function runYtDlp(args, options = {}) {
 
 async function main() {
   const url = process.env.MEDIA_URL;
-  if (!url || !botToken || !chatId || !vcdnKey) throw new Error("Missing media URL or required secrets.");
+  if (!url || !botToken || !chatId) throw new Error("Missing media URL or Telegram notification settings.");
   const parsedUrl = new URL(url);
   if (!["http:","https:"].includes(parsedUrl.protocol)) throw new Error("Only HTTP(S) media URLs are supported.");
 
