@@ -58,7 +58,7 @@ function safeMediaUrl(raw: string): string | null {
   // Telegram replies can include surrounding whitespace or punctuation copied
   // alongside a link. Extract the URL instead of requiring the whole message
   // to be exactly one URL.
-  const match = raw.trim().match(/https?:\\/\\/[^\\s<>]+/i);
+  const match = raw.trim().match(/https?:\/\/[^\s<>]+/i);
   if (!match) return null;
   const candidate = match[0].replace(/[),.!?;:'"\\]}>]+$/g, "");
   try {
