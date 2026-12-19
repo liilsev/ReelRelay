@@ -71,7 +71,7 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
     // If poster retrieval/upload fails, keep the metadata by posting plain text.
     const infoCaption = buildInfoCaption(title, {
       ...metadata,
-      source: metadata.source || caption.replace(/^Source:\\s*/i, ""),
+      source: metadata.source || caption.replace(/^Source:\s*/i, ""),
     });
     let metadataMessage = null;
     if (metadata.thumbnail) {
