@@ -30,10 +30,8 @@ jobs:
             GITHUB_TOKEN
             ALLOWED_USER_ID
             WEBHOOK_SECRET
-            STORE_CHANNEL_ID
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.REELRELAY_GITHUB_PAT }}
           ALLOWED_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
           WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
-          STORE_CHANNEL_ID: ${{ secrets.STORE_CHANNEL_ID }}
