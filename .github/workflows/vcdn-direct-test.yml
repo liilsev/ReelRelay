@@ -45,7 +45,13 @@ jobs:
           set -euo pipefail
           test -n "$VCDN_API_KEY" || { echo "::error::VCDN_API_KEY secret is missing"; exit 1; }
           mkdir -p "$RUNNER_TEMP/vcdn-direct-test"
-          yt-dlp --no-playlist --js-runtimes deno -f 'bv*[height<=720]+ba/b[height<=720]' --merge-output-format mp4 -o "$RUNNER_TEMP/vcdn-direct-test/video.%(ext)s" ${YOUTUBE_COOKIES:+--cookies "$RUNNER_TEMP/vcdn-direct-test/cookies.txt"} "$MEDIA_URL"
+          COOKIE_ARGS=()
+          if [[ -n "$YOUTUBE_COOKIES" ]]; then
+            printf '%s\n' "$YOUTUBE_COOKIES" > "$RUNNER_TEMP/vcdn-direct-test/cookies.txt"
+            chmod 600 "$RUNNER_TEMP/vcdn-direct-test/cookies.txt"
+            COOKIE_ARGS=(--cookies "$RUNNER_TEMP/vcdn-direct-test/cookies.txt")
+          fi
+          yt-dlp --no-playlist --js-runtimes deno "${COOKIE_ARGS[@]}" -f 'bv*[height<=720]+ba/b[height<=720]' --merge-output-format mp4 -o "$RUNNER_TEMP/vcdn-direct-test/video.%(ext)s" "$MEDIA_URL"
           FILE="$(find "$RUNNER_TEMP/vcdn-direct-test" -maxdepth 1 -type f ! -name cookies.txt | head -n 1)"
           test -n "$FILE"
           echo "Downloaded file: $(basename "$FILE")"
