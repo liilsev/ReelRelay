@@ -12,84 +12,80 @@ type TelegramMessage = {
   text?: string;
   chat: { id: number; type: string };
   from?: { id: number };
+  reply_to_message?: { text?: string };
 };
+type TelegramCallback = {
+  id: string;
+  data?: string;
+  from: { id: number };
+  message?: { chat: { id: number }; message_id: number };
+};
+type TelegramUpdate = { update_id: number; message?: TelegramMessage; callback_query?: TelegramCallback };
 
-type TelegramUpdate = { update_id: number; message?: TelegramMessage };
+type Draft = { kind: "video" | "playlist"; category: string; language: string; audio: string; subtitles: string };
+const CATEGORIES = [{t:"🎬 Movies",v:"movies"},{t:"📺 Series",v:"series"},{t:"🔥 Short dramas",v:"short_dramas"},{t:"📦 Other",v:"other"}];
+const LANGUAGES = [{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🇹🇳 Tunisian Arabic",v:"tn"},{t:"🌍 Other language",v:"other"}];
+const SUBTITLES = [{t:"No subtitles",v:"none"},{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🌐 Multiple languages",v:"multi"},{t:"Other",v:"other"}];
 
 async function telegramCall(env: Env, method: string, payload: Record<string, unknown>) {
   const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+  });
+  const data: any = await response.json().catch(() => ({}));
+  if (!response.ok || data.ok === false) throw new Error(`Telegram API ${method} failed: ${JSON.stringify(data).slice(0, 300)}`);
+  return data.result;
+}
+async function reply(env: Env, chatId: number, text: string, extra: Record<string, unknown> = {}) {
+  return telegramCall(env, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true, ...extra });
+}
+function keyboard(rows: {text:string;data:string}[][]) {
+  return { inline_keyboard: rows.map(row => row.map(b => ({ text: b.text, callback_data: b.data }))) };
+}
+async function answerCallback(env: Env, id: string) {
+  await telegramCall(env, "answerCallbackQuery", { callback_query_id: id });
+}
+async function dispatch(env: Env, workflow: string, inputs: Record<string,string>) {
+  const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/${workflow}/dispatches`;
+  const response = await fetch(endpoint, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
+    headers: { accept: "application/vnd.github+json", authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      "content-type": "application/json", "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Telegram-Bot" },
+    body: JSON.stringify({ ref: "main", inputs }),
   });
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Telegram API ${method} failed (${response.status}): ${body.slice(0, 300)}`);
-  }
-  return response.json();
+  if (response.status !== 204) throw new Error(`GitHub workflow dispatch failed (${response.status}): ${(await response.text()).slice(0,300)}`);
 }
-
-async function reply(env: Env, chatId: number, text: string) {
-  await telegramCall(env, "sendMessage", {
-    chat_id: chatId,
-    text,
-    disable_web_page_preview: true,
-  });
-}
-
-function isYouTubeVideoUrl(raw: string): boolean {
+function safeMediaUrl(raw: string): string | null {
   try {
-    const url = new URL(raw);
-    const host = url.hostname.toLowerCase().replace(/^www\./, "");
-    if (host === "youtu.be") return /^\/[A-Za-z0-9_-]{11}\/?$/.test(url.pathname);
-    if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
-      return url.pathname === "/watch" && /^[A-Za-z0-9_-]{11}$/.test(url.searchParams.get("v") || "");
-    }
-    return false;
-  } catch {
-    return false;
-  }
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (u.username || u.password || ["localhost","127.0.0.1","0.0.0.0"].includes(u.hostname)) return null;
+    return u.toString();
+  } catch { return null; }
 }
-
-async function dispatchDownload(env: Env, url: string, chatId: number, quality: string) {
-  const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/telegram-download.yml/dispatches`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      accept: "application/vnd.github.raw",
-      authorization: `Bearer ${env.GITHUB_TOKEN}`,
-      "content-type": "application/json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "ReelRelay-Telegram-Bot",
-    },
-    body: JSON.stringify({
-      ref: "main",
-      inputs: { url, chat_id: String(chatId), quality },
-    }),
-  });
-  if (response.status !== 204) {
-    const detail = await response.text();
-    throw new Error(`GitHub workflow dispatch failed (${response.status}): ${detail.slice(0, 300)}`);
-  }
+function parseDraft(text: string): Draft | null {
+  const marker = text.split("\n").find(line => line.startsWith("RR_META|"));
+  if (!marker) return null;
+  const [,kind,category,language,audio,subtitles] = marker.split("|");
+  if (!["video","playlist"].includes(kind) || !category || !language || !audio || !subtitles) return null;
+  return { kind: kind as Draft["kind"], category, language, audio, subtitles };
 }
-
-async function dispatchMirror(env: Env, url: string, chatId: number) {
-  const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/telegram-mirror.yml/dispatches`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      accept: "application/vnd.github+json",
-      authorization: `Bearer ${env.GITHUB_TOKEN}`,
-      "content-type": "application/json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "ReelRelay-Telegram-Bot",
-    },
-    body: JSON.stringify({ ref: "main", inputs: { playlist_url: url, chat_id: String(chatId) } }),
-  });
-  if (response.status !== 204) {
-    const detail = await response.text();
-    throw new Error(`GitHub mirror dispatch failed (${response.status}): ${detail.slice(0, 300)}`);
-  }
+async function askCategory(env: Env, chatId: number, draft: Draft) {
+  await reply(env, chatId, "Choose a category:", { reply_markup: keyboard(CATEGORIES.map(c => [{text:c.t,data:`rr|cat|${draft.kind}|${c.v}`}])) });
+}
+async function askLanguage(env: Env, chatId: number, draft: Draft) {
+  await reply(env, chatId, "Choose the spoken audio language:", { reply_markup: keyboard(LANGUAGES.map(x => [{text:x.t,data:`rr|lang|${draft.kind}|${draft.category}|${x.v}`}])) });
+}
+async function askAudioType(env: Env, chatId: number, draft: Draft) {
+  await reply(env, chatId, "Choose the audio version:", { reply_markup: keyboard([[{text:"🎙️ Original",data:`rr|audio|${draft.kind}|${draft.category}|${draft.language}|original`},{text:"🗣️ Dubbed",data:`rr|audio|${draft.kind}|${draft.category}|${draft.language}|dubbed`} ]]) });
+}
+async function askSubtitles(env: Env, chatId: number, draft: Draft) {
+  await reply(env, chatId, "Choose subtitle languages:", { reply_markup: keyboard(SUBTITLES.map(x => [{text:x.t,data:`rr|sub|${draft.kind}|${draft.category}|${draft.language}|${draft.audio}|${x.v}`}])) });
+}
+async function askUrl(env: Env, chatId: number, draft: Draft) {
+  const marker = [draft.kind,draft.category,draft.language,draft.audio,draft.subtitles].join("|");
+  await reply(env, chatId,
+    `Send the direct video/playlist URL as a reply to this message.\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}\n\nRR_META|${marker}`,
+    { reply_markup: { force_reply: true, selective: true } });
 }
 
 export default {
@@ -97,127 +93,77 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/catalog" || url.pathname === "/catalog.json" || url.pathname === "/playlist.m3u" || url.pathname === "/playlist") {
       const isPlaylist = url.pathname === "/playlist.m3u" || url.pathname === "/playlist";
-      const cors = {
-        "access-control-allow-origin": "*",
-        "access-control-allow-methods": "GET, HEAD, OPTIONS",
-        "cache-control": "public, max-age=60, s-maxage=60",
-        "content-type": isPlaylist ? "audio/x-mpegurl; charset=utf-8" : "application/json; charset=utf-8",
-      };
-      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: cors });
-
-      // Read the private GitHub catalog server-side. The repository token never
-      // reaches the app or playlist consumers.
+      const cors = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET, HEAD, OPTIONS",
+        "cache-control":"public, max-age=60, s-maxage=60", "content-type":isPlaylist ? "audio/x-mpegurl; charset=utf-8" : "application/json; charset=utf-8" };
+      if (request.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed",{status:405,headers:cors});
       const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/catalog.json?ref=main`;
-      const result = await fetch(endpoint, {
-        headers: {
-          accept: "application/vnd.github.raw",
-          authorization: `Bearer ${env.GITHUB_TOKEN}`,
-          "x-github-api-version": "2022-11-28",
-          "user-agent": "ReelRelay-Catalog",
-        },
-      });
-      if (!result.ok) return new Response(JSON.stringify({ error: "catalog_unavailable", status: result.status }), { status: result.status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
-
-      const raw = await result.text();
-      let catalog: any;
-      try { catalog = JSON.parse(raw); }
-      catch { return new Response(JSON.stringify({ error: "catalog_invalid" }), { status: 502, headers: { ...cors, "content-type": "application/json; charset=utf-8" } }); }
-
-      if (!isPlaylist) {
-        return new Response(request.method === "HEAD" ? null : raw, {
-          status: 200,
-          headers: { ...cors, etag: result.headers.get("etag") || "" },
-        });
-      }
-
-      const clean = (value: unknown) => String(value ?? "").replaceAll(String.fromCharCode(13), " ").replaceAll(String.fromCharCode(10), " ").replace(/"/g, "'").trim();
-      const lines = ["#EXTM3U"];
-      for (const video of Array.isArray(catalog.videos) ? catalog.videos : []) {
-        const stream = typeof video.playback_url === "string" ? video.playback_url.trim() : "";
-        if (!stream.toLowerCase().startsWith("https://")) continue;
-        const title = clean(video.title || video.id || "Untitled video") || "Untitled video";
-        const logo = clean(video.thumbnail || "");
-        const duration = video.duration != null && Number.isFinite(Number(video.duration)) ? Math.max(0, Math.floor(Number(video.duration))) : -1;
-        lines.push(`#EXTINF:${duration} tvg-id="${clean(video.id)}"${logo ? ` tvg-logo="${logo}"` : ""} group-title="ReelRelay",${title}`);
+      const result = await fetch(endpoint,{headers:{accept:"application/vnd.github.raw",authorization:`Bearer ${env.GITHUB_TOKEN}`,"x-github-api-version":"2022-11-28","user-agent":"ReelRelay-Catalog"}});
+      if (!result.ok) return new Response(JSON.stringify({error:"catalog_unavailable",status:result.status}),{status:result.status,headers:cors});
+      const raw = await result.text(); let catalog:any;
+      try { catalog=JSON.parse(raw); } catch { return new Response(JSON.stringify({error:"catalog_invalid"}),{status:502,headers:cors}); }
+      if (!isPlaylist) return new Response(request.method==="HEAD"?null:raw,{status:200,headers:{...cors,etag:result.headers.get("etag")||""}});
+      const clean=(v:unknown)=>String(v??"").replace(/[\r\n"]/g," ").trim();
+      const lines=["#EXTM3U"];
+      for (const video of Array.isArray(catalog.videos)?catalog.videos:[]) {
+        const stream=typeof video.playback_url==="string"?video.playback_url.trim():"";
+        if (!stream.startsWith("https://")) continue;
+        const title=clean(video.title||video.id||"Untitled");
+        const logo=clean(video.thumbnail||"");
+        const category=clean(video.category||"Other");
+        const duration=video.duration!=null&&Number.isFinite(Number(video.duration))?Math.max(0,Math.floor(Number(video.duration))):-1;
+        lines.push(`#EXTINF:${duration} tvg-id="${clean(video.id)}"${logo?` tvg-logo="${logo}"`:""} group-title="${category}",${title}`);
         lines.push(stream);
       }
-      const playlist = lines.join(String.fromCharCode(10)) + String.fromCharCode(10);
-      return new Response(request.method === "HEAD" ? null : playlist, {
-        status: 200,
-        headers: { ...cors, "content-length": String(new TextEncoder().encode(playlist).length) },
-      });
+      const body=lines.join("\n")+"\n";
+      return new Response(request.method==="HEAD"?null:body,{status:200,headers:{...cors,"content-length":String(new TextEncoder().encode(body).length)}});
     }
-    if (request.method !== "POST") {
-      return new Response("ReelRelay Telegram webhook is running. Catalog: /catalog", { status: 200 });
-    }
-
-    const suppliedSecret = request.headers.get("x-telegram-bot-api-secret-token") || "";
-    if (!env.WEBHOOK_SECRET || suppliedSecret !== env.WEBHOOK_SECRET) {
-      return new Response("Forbidden", { status: 403 });
-    }
-
-    let update: TelegramUpdate;
-    try {
-      update = await request.json() as TelegramUpdate;
-    } catch {
-      return new Response("Bad request", { status: 400 });
-    }
-
-    const message = update.message;
-    const text = message?.text?.trim() || "";
-    if (!message || !text) return new Response("OK");
-
-    if (message.chat.type !== "private" || String(message.from?.id || "") !== env.ALLOWED_USER_ID) {
-      await reply(env, message.chat.id, "This is a private ReelRelay bot. Access is not enabled for this account.");
-      return new Response("OK");
-    }
+    if (request.method !== "POST") return new Response("ReelRelay is online. Use /add in Telegram.",{status:200});
+    const secret=request.headers.get("x-telegram-bot-api-secret-token")||"";
+    if (!env.WEBHOOK_SECRET || secret!==env.WEBHOOK_SECRET) return new Response("Forbidden",{status:403});
+    let update:TelegramUpdate;
+    try { update=await request.json() as TelegramUpdate; } catch { return new Response("Bad request",{status:400}); }
 
     try {
-      if (text === "/start" || text === "/help") {
-        await reply(
-          env,
-          message.chat.id,
-          "Welcome to ReelRelay!\n\n/download <YouTube video URL> [quality] — queue one video.\nQualities: 360p, 480p, 720p, best (best is capped at 720p).\nExample: /download https://youtu.be/VIDEO_ID 480p\n/mirror <YouTube playlist URL> — start automatic playlist mirroring (checks every 6 hours, max 720p).\n/status — show bot status.\n\nOnly mirror videos you own or are authorized to copy."
-        );
-      } else if (text === "/status") {
-        await reply(env, message.chat.id, "ReelRelay bot is online. GitHub Actions will process queued downloads.");
-      } else if (text.startsWith("/mirror ")) {
-        const url = text.slice("/mirror ".length).trim();
-        let valid = false;
-        try {
-          const parsed = new URL(url);
-          valid = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(parsed.hostname) && parsed.searchParams.has("list");
-        } catch {}
-        if (!valid) {
-          await reply(env, message.chat.id, "Send a valid YouTube playlist URL containing a list= parameter.");
-        } else {
-          await dispatchMirror(env, url, message.chat.id);
-          await reply(env, message.chat.id, "Playlist mirror configured and queued. I'll check it automatically every 6 hours and upload new videos to VCDN.");
-        }
-      } else if (text.startsWith("/download ")) {
-        const parts = text.slice("/download ".length).trim().split(/\s+/);
-        const requestedQuality = parts.length > 1 ? parts[parts.length - 1].toLowerCase() : "best";
-        const quality = ["360p", "480p", "720p", "best"].includes(requestedQuality) ? requestedQuality : "best";
-        const url = parts.length > 1 && ["360p", "480p", "720p", "best"].includes(requestedQuality)
-          ? parts.slice(0, -1).join(" ")
-          : parts.join(" ");
-        if (!isYouTubeVideoUrl(url)) {
-          await reply(env, message.chat.id, "Send a YouTube video URL, optionally followed by 360p, 480p, 720p, or best. Example:\n/download https://youtu.be/VIDEO_ID 720p");
-        } else {
-          await dispatchDownload(env, url, message.chat.id, quality);
-          await reply(env, message.chat.id, `Download queued at ${quality}. Maximum resolution is 720p.`);
-        }
-      } else {
-        await reply(env, message.chat.id, "Unknown command. Send /help to see available commands.");
+      const cb=update.callback_query;
+      if (cb) {
+        if (String(cb.from.id)!==env.ALLOWED_USER_ID || !cb.message) { await answerCallback(env,cb.id); return new Response("OK"); }
+        await answerCallback(env,cb.id);
+        const p=(cb.data||"").split("|");
+        const chatId=cb.message.chat.id;
+        if (p[0]!=="rr") return new Response("OK");
+        if (p[1]==="kind") await askCategory(env,chatId,{kind:p[2] as Draft["kind"],category:"",language:"",audio:"",subtitles:""});
+        else if (p[1]==="cat") await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:"",audio:"",subtitles:""});
+        else if (p[1]==="lang") await askAudioType(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:p[4],audio:"",subtitles:""});
+        else if (p[1]==="audio") await askSubtitles(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:p[4],audio:p[5],subtitles:""});
+        else if (p[1]==="sub") await askUrl(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:p[4],audio:p[5],subtitles:p[6]});
+        return new Response("OK");
       }
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "Unknown error";
-      await reply(env, message.chat.id, `Could not queue the job: ${reason}`);
-    }
 
+      const message=update.message;
+      const text=message?.text?.trim()||"";
+      if (!message || !text) return new Response("OK");
+      if (message.chat.type!=="private" || String(message.from?.id||"")!==env.ALLOWED_USER_ID) {
+        await reply(env,message.chat.id,"This is a private ReelRelay bot. Access is not enabled for this account.");
+        return new Response("OK");
+      }
+      const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
+      if (draft) {
+        const mediaUrl=safeMediaUrl(text);
+        if (!mediaUrl) { await reply(env,message.chat.id,"Please reply with a valid http:// or https:// media URL."); return new Response("OK"); }
+        const inputs={url:mediaUrl,chat_id:String(message.chat.id),category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
+        if (draft.kind==="video") await dispatch(env,"telegram-download.yml",inputs);
+        else await dispatch(env,"telegram-mirror.yml",{playlist_url:mediaUrl,chat_id:String(message.chat.id),category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles});
+        await reply(env,message.chat.id,`Queued!\nType: ${draft.kind}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`);
+      } else if (text==="/start" || text==="/help" || text==="/add") {
+        await reply(env,message.chat.id,"🎬 ReelRelay\n\nChoose what you want to add:",{reply_markup:keyboard([[{text:"🎞️ Single video",data:"rr|kind|video"},{text:"📚 Video playlist",data:"rr|kind|playlist"}]])});
+      } else if (text==="/status") await reply(env,message.chat.id,"ReelRelay is online. Send /add to add content.");
+      else await reply(env,message.chat.id,"Send /add to start adding a video or playlist.");
+    } catch (error) {
+      const reason=error instanceof Error?error.message:"Unknown error";
+      const chatId=update.message?.chat.id||update.callback_query?.message?.chat.id;
+      if (chatId) await reply(env,chatId,`Could not queue the job: ${reason}`);
+    }
     return new Response("OK");
   },
 };
-
-// Redeploy after refreshing the GitHub Actions dispatch token.
