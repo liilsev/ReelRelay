@@ -92,7 +92,7 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const completeResponse = await fetch(`${vcdnBase}/api/v1/upload/complete`, {
     method: "POST",
     headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ upload_id: uploadId }),
+    body: JSON.stringify({ uploadId }),
   });
   if (!completeResponse.ok) await responseError(completeResponse, "VCDN upload completion");
   const video = await completeResponse.json();
