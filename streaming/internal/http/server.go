@@ -4,6 +4,7 @@ package http
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +41,7 @@ type Server struct {
 	Router    http.Handler
 	Templates *template.Template
 
+	ingester      *ingest.Ingester
 	streamHandler *stream.Handler
 	httpServer    *http.Server
 	keepaliveStop chan struct{}
@@ -67,6 +69,7 @@ func New(cfg *config.Config, p *pool.Pool, s *store.Store, in *ingest.Ingester, 
 		Log:           log,
 		StartedAt:     time.Now(),
 		Templates:     tmpl,
+		ingester:      in,
 		streamHandler: stream.New(p, s, in, log),
 		keepaliveStop: make(chan struct{}),
 	}
@@ -91,6 +94,7 @@ func (s *Server) buildRouter() http.Handler {
 	r.Get("/", s.handleRoot)
 	r.Get("/health", s.handleHealth)
 	r.Get("/status", s.handleStatus)
+	r.Post("/api/register", s.handleRegister)
 
 	// Activation route: 302 to Telegram deep link. Token consumed in /start so
 	// the web redirect can't burn it before the user opens Telegram.
@@ -176,7 +180,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Access-Control-Allow-Origin", "*")
-		h.Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+		h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
 		h.Set("Access-Control-Allow-Headers", "Range, Content-Type, Accept, Authorization")
 		h.Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Content-Disposition")
 		h.Set("Access-Control-Max-Age", "86400")
@@ -245,6 +249,50 @@ func (r *statusRecorder) Flush() {
 }
 
 // --- routes ---
+
+
+// handleRegister indexes an existing ReelRelay vault message without uploading
+// or forwarding the media again. The shared secret is server-to-server only.
+func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
+	if s.Cfg.RegisterSecret == "" {
+		http.Error(w, "registration disabled", http.StatusServiceUnavailable)
+		return
+	}
+	auth := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	if len(auth) != len(s.Cfg.RegisterSecret) || subtle.ConstantTimeCompare([]byte(auth), []byte(s.Cfg.RegisterSecret)) != 1 {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	var input struct {
+		ChannelID int64 `json:"channel_id"`
+		MessageID int32 `json:"message_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&input); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	if input.ChannelID != s.Cfg.VaultChannelID || input.MessageID <= 0 {
+		http.Error(w, "channel or message ID is invalid", http.StatusBadRequest)
+		return
+	}
+	result := s.ingester.RegisterExisting(r.Context(), input.MessageID)
+	if result.Err != nil || result.File == nil {
+		s.Log.Warn("ReelRelay vault registration failed", "message_id", input.MessageID, "error", result.Err)
+		http.Error(w, "could not register vault media", http.StatusUnprocessableEntity)
+		return
+	}
+	rec := result.File
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"hash": rec.Hash,
+		"file_name": rec.FileName,
+		"size": rec.Size,
+		"player_url": s.Cfg.FileURL(rec.Hash, rec.FileName),
+		"raw_url": s.Cfg.FileRawURL(rec.Hash, rec.FileName),
+		"reused": result.Reused,
+	})
+}
 
 // handleRoot redirects to the project homepage.
 func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
