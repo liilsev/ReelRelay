@@ -27,7 +27,7 @@ The existing deploy workflow now reads these GitHub Actions secrets:
 - `REELRELAY_GITHUB_PAT`
 - `TELEGRAM_USER_ID`
 - `WEBHOOK_SECRET`
-- `STORE_CHANNEL_ID` — numeric ID of the private channel, including the `-100` prefix. Add the bot as an administrator with permission to post messages.
+- `STORE_CHANNEL_ID` — optional Worker secret containing the numeric private channel ID, including the `-100` prefix. Add the bot as an administrator with permission to post messages. Configure it in Cloudflare Workers → Settings → Variables and Secrets, or with `wrangler secret put STORE_CHANNEL_ID`.
 
 If you do not configure `STORE_CHANNEL_ID`, channel archiving is skipped. The Worker still returns a link for an eligible upload.
 
