@@ -70,18 +70,6 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
 
   let sent = 0;
   let lastUpdate = 0;
-  const progressStream = new Transform({
-    transform(chunk, encoding, callback) {
-      sent += chunk.length;
-      const now = Date.now();
-      if (now - lastUpdate >= 2500 || sent >= stat.size) {
-        lastUpdate = now;
-        Promise.resolve(onProgress(sent, stat.size)).catch(() => {});
-      }
-      callback(null, chunk);
-    },
-  });
-  const stream = fs.createReadStream(filePath).pipe(progressStream);
   const chunkSize = 16 * 1024 * 1024;
   for (let offset = 0; offset < stat.size; offset += chunkSize) {
     const end = Math.min(offset + chunkSize, stat.size) - 1;
