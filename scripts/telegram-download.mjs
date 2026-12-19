@@ -126,13 +126,23 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
     body: JSON.stringify({ uploadId }),
   });
   if (!completeResponse.ok) await responseError(completeResponse, "VCDN upload completion");
-  const video = await completeResponse.json();
-  const id = video.id || null;
+  const responseText = await completeResponse.text();
+  let payload;
+  try { payload = JSON.parse(responseText); }
+  catch { throw new Error("VCDN completion returned non-JSON response: " + responseText.slice(0, 500)); }
+  const video = payload?.data?.video || payload?.data || payload?.video || payload?.result || payload;
+  const id = video.id || video.video_id || video.videoId || payload.id || payload.video_id || payload.videoId || null;
   const playback = video.playback_url || video.playbackUrl ||
-    video.playback?.hls || (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
-  const embed = video.embed_url || video.embedUrl ||
-    video.playback?.embed || (id ? `https://embed.vcdn.me/${id}` : null);
-  if (!playback) throw new Error("VCDN completed the upload without returning a playback URL.");
+    video.playback?.hls || video.playback?.url ||
+    payload.playback_url || payload.playbackUrl || payload.playback?.hls ||
+    (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
+  const embed = video.embed_url || video.embedUrl || video.playback?.embed ||
+    payload.embed_url || payload.embedUrl || payload.playback?.embed ||
+    (id ? `https://embed.vcdn.me/${id}` : null);
+  if (!playback) {
+    const safeSummary = JSON.stringify(payload).slice(0, 700);
+    throw new Error("VCDN completion response had no recognizable video ID or playback URL. Response: " + safeSummary);
+  }
   return { id, playback, embed };
 }
 
