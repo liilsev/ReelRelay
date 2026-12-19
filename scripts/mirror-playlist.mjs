@@ -68,7 +68,7 @@ async function upload(file, title, filename) {
   const completeResponse = await fetch(`${base}/api/v1/upload/complete`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
-    body: JSON.stringify({ upload_id: uploadId }),
+    body: JSON.stringify({ uploadId }),
   });
   if (!completeResponse.ok) await fail(completeResponse, "VCDN upload completion");
   const video = await completeResponse.json();
