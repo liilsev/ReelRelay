@@ -59,7 +59,7 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const init = await fetch(`${vcdnBase}/api/v1/upload/init`, {
     method: "POST",
     headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ filename, title }),
+    body: JSON.stringify({ filename, title, size: stat.size }),
   });
   if (!init.ok) await responseError(init, "VCDN upload initialization");
   const initData = await init.json();
