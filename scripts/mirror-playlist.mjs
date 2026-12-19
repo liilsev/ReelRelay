@@ -119,7 +119,7 @@ async function main() {
         stream_provider: "thundergo",
         stream_hash: stream.hash || null,
       });
-      await fs.promises.writeFile(statePath, JSON.stringify(state, null, 2) + "\\n");
+      await fs.promises.writeFile(statePath, JSON.stringify(state, null, 2) + "\n");
       await notify(`Streaming link restored for archived video: ${video.title}`);
     } catch (error) {
       console.warn(`Could not restore streaming link for ${video.title}:`, error?.message || error);
