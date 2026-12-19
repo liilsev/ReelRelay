@@ -67,9 +67,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install VCDN Node SDK
-        run: npm install --no-save @vcdn/node
-
       - name: Mirror new playlist videos
         env:
           PLAYLIST_URL: ${{ steps.settings.outputs.playlist_url }}
