@@ -209,25 +209,35 @@ async function runYtDlp(args, options = {}) {
 
 
 async function registerTelegramArchive(archive) {
-  const base = (process.env.REELRELAY_STREAM_URL || "").replace(/\\/+$/, "");
+  const bases = (process.env.REELRELAY_STREAM_URL || "").split(",").map(x => x.trim().replace(/\\/+$/, "")).filter(Boolean);
   const secret = process.env.REELRELAY_REGISTER_SECRET || "";
-  if (!base || !secret) {
-    console.warn("ThunderGo streaming registration skipped: REELRELAY_STREAM_URL or REELRELAY_REGISTER_SECRET is not configured.");
+  if (!bases.length || !secret) {
+    console.warn("ThunderGo streaming registration skipped: REELRELAY_STREAM_URL or REELRELAY_REGISTER_SECRET is missing.");
     return null;
   }
-  const response = await fetch(base + "/api/register", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer " + secret },
-    body: JSON.stringify({ channel_id: Number(archive.channel_id), message_id: Number(archive.message_id) }),
-    signal: AbortSignal.timeout(60000),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.raw_url) {
-    throw new Error("ThunderGo could not register the existing Telegram archive message (HTTP " + response.status + "): " + JSON.stringify(payload).slice(0, 400));
+  const registered = [];
+  for (const base of bases) {
+    try {
+      const response = await fetch(base + "/api/register", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + secret },
+        body: JSON.stringify({ channel_id: Number(archive.channel_id), message_id: Number(archive.message_id) }),
+        signal: AbortSignal.timeout(60000),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.raw_url) throw new Error("HTTP " + response.status + " " + JSON.stringify(payload).slice(0, 250));
+      registered.push(payload);
+    } catch (error) {
+      console.warn("ThunderGo registration failed for " + base + ": " + (error?.message || error));
+    }
   }
-  return payload;
+  if (!registered.length) throw new Error("No ReelRelay streaming gateway could register the existing Telegram message.");
+  return {
+    ...registered[0],
+    stream_urls: registered.map(x => x.raw_url),
+    player_urls: registered.map(x => x.player_url),
+  };
 }
-
 async function main() {
   const url = process.env.MEDIA_URL;
   if (!url || !botToken || !chatId) throw new Error("Missing media URL or Telegram notification settings.");
@@ -307,6 +317,8 @@ async function main() {
       playback_url: result.playback || stream?.raw_url || null,
       player_url: stream?.player_url || null,
       direct_stream_url: stream?.raw_url || null,
+      stream_urls: stream?.stream_urls || [],
+      player_urls: stream?.player_urls || [],
       stream_provider: stream ? "thundergo" : null,
       stream_hash: stream?.hash || null,
       archive_provider: "telegram",
