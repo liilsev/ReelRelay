@@ -39,11 +39,22 @@ async function upload(file, title, filename) {
   const data = await init.json();
   const id = data.upload_id || data.uploadId || data.id;
   if (!id || !/^[A-Za-z0-9_-]{4,128}$/.test(id)) throw new Error("VCDN returned an invalid upload ID.");
-  const chunk = await fetch(`${base}/api/v1/upload/${encodeURIComponent(id)}/chunk`, {
-    method: "POST", headers: headers({ "content-type": "application/octet-stream", "content-length": String(stat.size) }),
-    body: fs.createReadStream(file), duplex: "half"
-  });
-  if (!chunk.ok) await fail(chunk, "VCDN upload");
+  const chunkSize = 16 * 1024 * 1024;
+  for (let offset = 0; offset < stat.size; offset += chunkSize) {
+    const end = Math.min(offset + chunkSize, stat.size) - 1;
+    const length = end - offset + 1;
+    const chunk = await fetch(`${base}/api/v1/upload/${encodeURIComponent(id)}/chunk`, {
+      method: "POST",
+      headers: headers({
+        "content-type": "application/octet-stream",
+        "content-length": String(length),
+        "content-range": `bytes ${offset}-${end}/${stat.size}`
+      }),
+      body: fs.createReadStream(file, { start: offset, end }),
+      duplex: "half"
+    });
+    if (!chunk.ok) await fail(chunk, `VCDN chunk upload (${offset}-${end})`);
+  }
   const done = await fetch(`${base}/api/v1/upload/complete`, {
     method: "POST", headers: headers({ "content-type": "application/json" }),
     body: JSON.stringify({ upload_id: id })
