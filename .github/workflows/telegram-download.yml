@@ -48,6 +48,11 @@ jobs:
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade 'yt-dlp[default]'
 
+      - name: Install Deno JavaScript runtime
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -59,6 +64,7 @@ jobs:
           AUDIO_LANGUAGE: ${{ inputs.audio_language }}
           AUDIO_TYPE: ${{ inputs.audio_type }}
           SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           TELEGRAM_CHAT_ID: ${{ inputs.chat_id }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           VCDN_API_KEY: ${{ secrets.VCDN_API_KEY }}
