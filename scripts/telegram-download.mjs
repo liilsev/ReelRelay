@@ -251,7 +251,31 @@ async function main() {
     const lines = [`Uploaded to VCDN: ${title}`];
     if (result.playback) lines.push(`Playback: ${result.playback}`);
     if (result.embed) lines.push(`Embed: ${result.embed}`);
-    await editTelegram(statusId, lines.join("\n"));\n    const catalogPath = "data/catalog.json";\n    await fs.promises.mkdir("data", { recursive: true });\n    let catalog = { schema_version: 1, generated_at: new Date().toISOString(), videos: [] };\n    try { catalog = JSON.parse(await fs.promises.readFile(catalogPath, "utf8")); } catch {}\n    catalog.videos = Array.isArray(catalog.videos) ? catalog.videos : [];\n    catalog.videos = catalog.videos.filter(v => v.id !== String(result.id || metadata.id || title));\n    catalog.videos.push({ id: String(result.id || metadata.id || title), title, description: String(metadata.description || ""), thumbnail: metadata.thumbnail || null, duration: Number.isFinite(metadata.duration) ? metadata.duration : null, playback_url: result.playback, category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "direct_url", added_at: new Date().toISOString() });\n    catalog.total_videos = catalog.videos.length; catalog.generated_at = new Date().toISOString();\n    await fs.promises.writeFile(catalogPath, JSON.stringify(catalog, null, 2) + "\\n");
+    await editTelegram(statusId, lines.join("\n"));
+
+    const catalogPath = "data/catalog.json";
+    await fs.promises.mkdir("data", { recursive: true });
+    let catalog = { schema_version: 1, generated_at: new Date().toISOString(), videos: [] };
+    try { catalog = JSON.parse(await fs.promises.readFile(catalogPath, "utf8")); } catch {}
+    catalog.videos = Array.isArray(catalog.videos) ? catalog.videos : [];
+    catalog.videos = catalog.videos.filter(v => v.id !== String(result.id || metadata.id || title));
+    catalog.videos.push({
+      id: String(result.id || metadata.id || title),
+      title,
+      description: String(metadata.description || ""),
+      thumbnail: metadata.thumbnail || null,
+      duration: Number.isFinite(metadata.duration) ? metadata.duration : null,
+      playback_url: result.playback || null,
+      category: contentCategory,
+      audio_language: audioLanguage,
+      audio_type: audioType,
+      subtitles,
+      source: "direct_url",
+      added_at: new Date().toISOString()
+    });
+    catalog.total_videos = catalog.videos.length;
+    catalog.generated_at = new Date().toISOString();
+    await fs.promises.writeFile(catalogPath, JSON.stringify(catalog, null, 2) + "\n");
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
