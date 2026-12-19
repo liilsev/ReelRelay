@@ -9,6 +9,7 @@ const run = promisify(execFile);
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const contentCategory = process.env.CONTENT_CATEGORY || "other";
+const mediaType = process.env.MEDIA_TYPE || "Other";
 const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
 const audioType = process.env.AUDIO_TYPE || "original";
 const subtitles = process.env.SUBTITLE_LANGUAGES || "none";
@@ -102,7 +103,7 @@ async function main() {
     id: String(v.id), title: String(v.title || v.id), description: String(v.description || ""), thumbnail: v.thumbnail || (Array.isArray(v.thumbnails) ? v.thumbnails.at(-1)?.url : null) || null, duration: Number.isFinite(v.duration) ? v.duration : null, channel: String(v.channel || v.uploader || ""), url: `https://www.youtube.com/watch?v=${v.id}`, position: i + 1
   }));
   if (!entries.length) throw new Error("No accessible videos were found in this playlist.");
-  let state = { playlist_id: playlist.id || parsed.pathname, title: playlist.title || "Media playlist", category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, uploaded: {}, last_ids: [] };
+  let state = { playlist_id: playlist.id || parsed.pathname, title: playlist.title || "Media playlist", category: contentCategory, media_type: mediaType, audio_language: audioLanguage, audio_type: audioType, subtitles, uploaded: {}, last_ids: [] };
   if (fs.existsSync(statePath)) state = { ...state, ...JSON.parse(await fs.promises.readFile(statePath, "utf8")) };
   const nowIds = entries.map(v => v.id);
   const previous = new Set(state.last_ids || []);
@@ -168,13 +169,13 @@ async function main() {
       if (originalPath !== titledPath) await fs.promises.rename(originalPath, titledPath);
       const actualHeight = await detectVideoHeight(titledPath);
       const actualQuality = actualHeight ? `${actualHeight}p` : "unknown";
-      const archive = await uploadToTelegramStorage(titledPath, video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: actualQuality, audioLanguage, audioType, subtitles, source: video.url });
+      const archive = await uploadToTelegramStorage(titledPath, video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, source: video.url });
       let stream = null;
       try { stream = await registerTelegramArchive(archive); }
       catch (error) { console.warn("Telegram archive saved, but streaming registration failed:", error.message); }
       const playback = stream?.raw_url || null;
       state.uploaded = state.uploaded || {};
-      state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, telegram_metadata_message_id: archive.metadata_message_id || null, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: actualQuality, mirrored_at: new Date().toISOString() };
+      state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, telegram_metadata_message_id: archive.metadata_message_id || null, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: actualQuality, media_type: mediaType, mirrored_at: new Date().toISOString() };
       await saveState();
       succeeded++;
       await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
@@ -206,7 +207,7 @@ async function main() {
       thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
       channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
       playback_url: saved.playback_url, player_url: saved.player_url || null, direct_stream_url: saved.direct_stream_url || null, stream_urls: saved.stream_urls || [], player_urls: saved.player_urls || [], stream_provider: saved.stream_provider || null, stream_hash: saved.stream_hash || null, archive_provider: saved.archive_provider || "telegram", telegram_channel_id: saved.telegram_channel_id, telegram_message_id: saved.telegram_message_id, telegram_metadata_message_id: saved.telegram_metadata_message_id || null, archive_url: saved.archive_url, telegram_document_id: saved.telegram_document_id, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
-      category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
+      media_type: mediaType, category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
     };
   });
   const catalog = {
