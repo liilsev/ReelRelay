@@ -120,6 +120,32 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
     "VCDN video upload",
     30 * 60 * 1000
   );
+  if (uploadResponse.status === 413) {
+    // VCDN also publishes a legacy multipart endpoint on api.vcdn.me.
+    // Try it only when the chunk endpoint is rejected by the CDN proxy.
+    const form = new FormData();
+    form.append("file", new Blob([await fs.promises.readFile(filePath)], { type: "video/mp4" }), filename);
+    form.append("title", title || filename);
+    const alternate = await vcdnFetch("https://api.vcdn.me/videos", {
+      method: "POST",
+      headers: { authorization: `Bearer ${vcdnKey}`, accept: "application/json" },
+      body: form,
+      duplex: "half",
+    }, "VCDN multipart fallback", 30 * 60 * 1000);
+    if (!alternate.ok) await responseError(alternate, "VCDN multipart fallback");
+    const altText = await alternate.text();
+    let alt;
+    try { alt = JSON.parse(altText); }
+    catch { throw new Error("VCDN multipart fallback returned non-JSON response: " + altText.slice(0, 500)); }
+    const altVideo = alt?.data?.video || alt?.data || alt?.video || alt;
+    const altId = altVideo.id || altVideo.video_id || alt.id || alt.video_id || null;
+    const altPlayback = altVideo.playback_url || altVideo.playback?.hls || alt.playback_url ||
+      (altId ? `https://stream.vcdn.me/${altId}/master.m3u8` : null);
+    const altEmbed = altVideo.embed_url || altVideo.playback?.embed || alt.embed_url ||
+      (altId ? `https://embed.vcdn.me/${altId}` : null);
+    if (!altPlayback) throw new Error("VCDN multipart fallback returned no playback URL: " + JSON.stringify(alt).slice(0, 600));
+    return { id: altId, playback: altPlayback, embed: altEmbed };
+  }
   if (!uploadResponse.ok) await responseError(uploadResponse, "VCDN video upload");
 
   await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
