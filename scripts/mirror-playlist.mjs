@@ -89,7 +89,8 @@ async function upload(file, title, filename) {
 }
 
 async function yt(args, options = {}) {
-  const clientArgs = cookieData ? ["--extractor-args", "youtube:player_client=default,web_embedded"] : [];
+  const clientArgs = ["--remote-components", "ejs:github"];
+  if (cookieData) clientArgs.push("--extractor-args", "youtube:player_client=default,-web_embedded");
   args = [...args, ...clientArgs];
   if (!cookieData) return run("yt-dlp", args, { maxBuffer: 16 * 1024 * 1024, timeout: options.timeout || 120000 });
   if (!cookieData.includes("# Netscape HTTP Cookie File") && !cookieData.includes("# HTTP Cookie File")) {
