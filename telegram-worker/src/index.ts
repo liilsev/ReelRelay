@@ -24,7 +24,7 @@ type TelegramUpdate = { update_id: number; message?: TelegramMessage; callback_q
 
 type Draft = { kind: "video" | "playlist"; mediaType: string; category: string; language: string; audio: string; subtitles: string };
 const MEDIA_TYPES = [{t:"🎬 Movie",v:"Movie"},{t:"📺 Series",v:"Series"},{t:"🎌 Anime",v:"Anime"},{t:"📡 TV Show",v:"TV Show"},{t:"🎥 Documentary",v:"Documentary"},{t:"🎞️ Short Film",v:"Short Film"},{t:"🔥 Short Drama",v:"Short Drama"},{t:"🎵 Music Video",v:"Music Video"},{t:"📦 Other",v:"Other"}];
-const CATEGORIES = [{t:"🎬 Movies",v:"movies"},{t:"📺 Series",v:"series"},{t:"🔥 Short dramas",v:"short_dramas"},{t:"📦 Other",v:"other"}];
+const CATEGORIES = [{t:"⚔️ Action",v:"Action"},{t:"🗺️ Adventure",v:"Adventure"},{t:"🎨 Animation",v:"Animation"},{t:"😂 Comedy",v:"Comedy"},{t:"🕵️ Crime",v:"Crime"},{t:"🎭 Drama",v:"Drama"},{t:"🧙 Fantasy",v:"Fantasy"},{t:"👻 Horror",v:"Horror"},{t:"🔍 Mystery",v:"Mystery"},{t:"💕 Romance",v:"Romance"},{t:"🚀 Sci-Fi",v:"Sci-Fi"},{t:"😱 Thriller",v:"Thriller"},{t:"⚔️ War",v:"War"},{t:"🤠 Western",v:"Western"},{t:"🎵 Musical",v:"Musical"},{t:"📚 Biography",v:"Biography"},{t:"🏛️ History",v:"History"},{t:"🏟️ Sport",v:"Sport"},{t:"🌍 Reality",v:"Reality"},{t:"🧩 Other",v:"Other"},{t:"➖ Not specified",v:"Not specified"}];
 const LANGUAGES = [{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🇹🇳 Tunisian Arabic",v:"tn"},{t:"🌍 Other language",v:"other"}];
 const SUBTITLES = [{t:"No subtitles",v:"none"},{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🌐 Multiple languages",v:"multi"},{t:"Other",v:"other"}];
 
@@ -102,7 +102,7 @@ async function askMediaType(env: Env, chatId: number, kind: Draft["kind"]) {
   await reply(env, chatId, "Choose the video type:", { reply_markup: keyboard(MEDIA_TYPES.map(x => [{text:x.t,data:`rr|type|${kind}|${encodeURIComponent(x.v)}`}])) });
 }
 async function askCategory(env: Env, chatId: number, draft: Draft) {
-  await reply(env, chatId, "Choose a catalog category:", { reply_markup: keyboard(CATEGORIES.map(c => [{text:c.t,data:`rr|cat|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${c.v}`}])) });
+  await reply(env, chatId, "Choose the genre:", { reply_markup: keyboard(CATEGORIES.map(c => [{text:c.t,data:`rr|cat|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${c.v}`}])) });
 }
 async function askLanguage(env: Env, chatId: number, draft: Draft) {
   await reply(env, chatId, "Choose the spoken audio language:", { reply_markup: keyboard(LANGUAGES.map(x => [{text:x.t,data:`rr|lang|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${draft.category}|${x.v}`}])) });
