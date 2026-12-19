@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { uploadToTelegramStorage } from "./telegram-storage.mjs";
+import { cleanVideoDescription } from "./description-cleaner.mjs";
 const run = promisify(execFile);
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
@@ -175,6 +176,7 @@ async function main() {
     });
     const metadata = JSON.parse(info.stdout);
     const title = String(metadata.title || metadata.fulltitle || "Untitled video").slice(0, 240);
+    const description = cleanVideoDescription(metadata.description);
     const outputTemplate = path.join(dir, "%(id)s.%(ext)s");
 
     const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
@@ -218,7 +220,7 @@ async function main() {
     console.log(`Selected range: ${maxHeight}p–${minHeight}p; detected output: ${actualQuality}`);
     console.log("Telegram upload filename:", path.basename(filePath));
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
-    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description: metadata.description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, source: url });
+    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, source: url });
     let stream = null;
     try {
       stream = await registerTelegramArchive(archive);
@@ -241,7 +243,7 @@ async function main() {
     catalog.videos.push({
       id: String(metadata.id || title),
       title,
-      description: String(metadata.description || ""),
+      description,
       thumbnail: metadata.thumbnail || null,
       duration: Number.isFinite(metadata.duration) ? metadata.duration : null,
       playback_url: stream?.raw_url || null,
