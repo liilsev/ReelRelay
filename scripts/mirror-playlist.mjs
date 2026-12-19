@@ -155,9 +155,20 @@ async function main() {
       const files = await fs.promises.readdir(dir);
       const file = files.find(n => /\.(mp4|mkv|webm)$/i.test(n));
       if (!file) throw new Error("Downloaded media file not found.");
-      const actualHeight = await detectVideoHeight(path.join(dir, file));
+      const originalPath = path.join(dir, file);
+      const extension = path.extname(file).toLowerCase();
+      const safeTitle = video.title
+        .normalize("NFKC")
+        .replace(/[\\/:*?"<>|\\u0000-\\u001F]/g, " ")
+        .replace(/\\s+/g, " ")
+        .replace(/[. ]+$/g, "")
+        .trim()
+        .slice(0, 180) || video.id;
+      const titledPath = path.join(dir, safeTitle + extension);
+      if (originalPath !== titledPath) await fs.promises.rename(originalPath, titledPath);
+      const actualHeight = await detectVideoHeight(titledPath);
       const actualQuality = actualHeight ? `${actualHeight}p` : "unknown";
-      const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: actualQuality, audioLanguage, audioType, subtitles, source: video.url });
+      const archive = await uploadToTelegramStorage(titledPath, video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: actualQuality, audioLanguage, audioType, subtitles, source: video.url });
       let stream = null;
       try { stream = await registerTelegramArchive(archive); }
       catch (error) { console.warn("Telegram archive saved, but streaming registration failed:", error.message); }
