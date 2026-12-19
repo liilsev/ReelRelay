@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { promisify } from "node:util";\nimport { uploadToTelegramStorage } from "./telegram-storage.mjs";
+import { promisify } from "node:util";
+import { uploadToTelegramStorage } from "./telegram-storage.mjs";
 
 const run = promisify(execFile);
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
