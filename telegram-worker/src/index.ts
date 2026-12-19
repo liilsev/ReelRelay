@@ -22,7 +22,8 @@ type TelegramCallback = {
 };
 type TelegramUpdate = { update_id: number; message?: TelegramMessage; callback_query?: TelegramCallback };
 
-type Draft = { kind: "video" | "playlist"; category: string; language: string; audio: string; subtitles: string };
+type Draft = { kind: "video" | "playlist"; mediaType: string; category: string; language: string; audio: string; subtitles: string };
+const MEDIA_TYPES = [{t:"🎬 Movie",v:"Movie"},{t:"📺 Series",v:"Series"},{t:"🎌 Anime",v:"Anime"},{t:"📡 TV Show",v:"TV Show"},{t:"🎥 Documentary",v:"Documentary"},{t:"🎞️ Short Film",v:"Short Film"},{t:"🔥 Short Drama",v:"Short Drama"},{t:"🎵 Music Video",v:"Music Video"},{t:"📦 Other",v:"Other"}];
 const CATEGORIES = [{t:"🎬 Movies",v:"movies"},{t:"📺 Series",v:"series"},{t:"🔥 Short dramas",v:"short_dramas"},{t:"📦 Other",v:"other"}];
 const LANGUAGES = [{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🇹🇳 Tunisian Arabic",v:"tn"},{t:"🌍 Other language",v:"other"}];
 const SUBTITLES = [{t:"No subtitles",v:"none"},{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🌐 Multiple languages",v:"multi"},{t:"Other",v:"other"}];
@@ -93,26 +94,29 @@ function safeMediaUrl(raw: string): string | null {
 function parseDraft(text: string): Draft | null {
   const marker = text.split("\n").find(line => line.startsWith("RR_META|"));
   if (!marker) return null;
-  const [,kind,category,language,audio,subtitles] = marker.split("|");
-  if (!["video","playlist"].includes(kind) || !category || !language || !audio || !subtitles) return null;
-  return { kind: kind as Draft["kind"], category, language, audio, subtitles };
+  const [,kind,mediaType,category,language,audio,subtitles] = marker.split("|");
+  if (!["video","playlist"].includes(kind) || !mediaType || !category || !language || !audio || !subtitles) return null;
+  return { kind: kind as Draft["kind"], mediaType, category, language, audio, subtitles };
+}
+async function askMediaType(env: Env, chatId: number, kind: Draft["kind"]) {
+  await reply(env, chatId, "Choose the video type:", { reply_markup: keyboard(MEDIA_TYPES.map(x => [{text:x.t,data:`rr|type|${kind}|${encodeURIComponent(x.v)}`}])) });
 }
 async function askCategory(env: Env, chatId: number, draft: Draft) {
-  await reply(env, chatId, "Choose a category:", { reply_markup: keyboard(CATEGORIES.map(c => [{text:c.t,data:`rr|cat|${draft.kind}|${c.v}`}])) });
+  await reply(env, chatId, "Choose a catalog category:", { reply_markup: keyboard(CATEGORIES.map(c => [{text:c.t,data:`rr|cat|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${c.v}`}])) });
 }
 async function askLanguage(env: Env, chatId: number, draft: Draft) {
-  await reply(env, chatId, "Choose the spoken audio language:", { reply_markup: keyboard(LANGUAGES.map(x => [{text:x.t,data:`rr|lang|${draft.kind}|${draft.category}|${x.v}`}])) });
+  await reply(env, chatId, "Choose the spoken audio language:", { reply_markup: keyboard(LANGUAGES.map(x => [{text:x.t,data:`rr|lang|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${draft.category}|${x.v}`}])) });
 }
 async function askAudioType(env: Env, chatId: number, draft: Draft) {
-  await reply(env, chatId, "Choose the audio version:", { reply_markup: keyboard([[{text:"🎙️ Original",data:`rr|audio|${draft.kind}|${draft.category}|${draft.language}|original`},{text:"🗣️ Dubbed",data:`rr|audio|${draft.kind}|${draft.category}|${draft.language}|dubbed`} ]]) });
+  await reply(env, chatId, "Choose the audio version:", { reply_markup: keyboard([[{text:"🎙️ Original",data:`rr|audio|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${draft.category}|${draft.language}|original`},{text:"🗣️ Dubbed",data:`rr|audio|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${draft.category}|${draft.language}|dubbed`} ]]) });
 }
 async function askSubtitles(env: Env, chatId: number, draft: Draft) {
-  await reply(env, chatId, "Choose subtitle languages:", { reply_markup: keyboard(SUBTITLES.map(x => [{text:x.t,data:`rr|sub|${draft.kind}|${draft.category}|${draft.language}|${draft.audio}|${x.v}`}])) });
+  await reply(env, chatId, "Choose subtitle languages:", { reply_markup: keyboard(SUBTITLES.map(x => [{text:x.t,data:`rr|sub|${draft.kind}|${encodeURIComponent(draft.mediaType)}|${draft.category}|${draft.language}|${draft.audio}|${x.v}`}])) });
 }
 async function askUrl(env: Env, chatId: number, draft: Draft) {
-  const marker = [draft.kind,draft.category,draft.language,draft.audio,draft.subtitles].join("|");
+  const marker = [draft.kind,draft.mediaType,draft.category,draft.language,draft.audio,draft.subtitles].join("|");
   await reply(env, chatId,
-    `Send the direct video/playlist URL as a reply to this message.\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}\n\nRR_META|${marker}`,
+    `Send the direct video/playlist URL as a reply to this message.\nType: ${draft.mediaType}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}\n\nRR_META|${marker}`,
     { reply_markup: { force_reply: true, selective: true } });
 }
 
@@ -172,11 +176,12 @@ export default {
           await reply(env, chatId, cancelled ? "🛑 Cancellation requested. GitHub is stopping the job now." : "That job is already finished or is not active.");
           return new Response("OK");
         }
-        if (p[1]==="kind") await askCategory(env,chatId,{kind:p[2] as Draft["kind"],category:"",language:"",audio:"",subtitles:""});
-        else if (p[1]==="cat") await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:"",audio:"",subtitles:""});
-        else if (p[1]==="lang") await askAudioType(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:p[4],audio:"",subtitles:""});
-        else if (p[1]==="audio") await askSubtitles(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:p[4],audio:p[5],subtitles:""});
-        else if (p[1]==="sub") await askUrl(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:p[4],audio:p[5],subtitles:p[6]});
+        if (p[1]==="kind") await askMediaType(env,chatId,p[2] as Draft["kind"]);
+        else if (p[1]==="type") await askCategory(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:"",language:"",audio:"",subtitles:""});
+        else if (p[1]==="cat") await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:"",audio:"",subtitles:""});
+        else if (p[1]==="lang") await askAudioType(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:p[5],audio:"",subtitles:""});
+        else if (p[1]==="audio") await askSubtitles(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:p[5],audio:p[6],subtitles:""});
+        else if (p[1]==="sub") await askUrl(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:p[5],audio:p[6],subtitles:p[7]});
         return new Response("OK");
       }
 
@@ -191,11 +196,11 @@ export default {
       if (draft) {
         const mediaUrl=safeMediaUrl(text);
         if (!mediaUrl) { await reply(env,message.chat.id,"Please reply with a valid http:// or https:// media URL."); return new Response("OK"); }
-        const inputs={url:mediaUrl,chat_id:String(message.chat.id),category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
+        const inputs={url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
         const workflow = draft.kind==="video" ? "telegram-download.yml" : "telegram-mirror.yml";
-        await dispatch(env,workflow,draft.kind==="video" ? inputs : {playlist_url:mediaUrl,chat_id:String(message.chat.id),category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles});
+        await dispatch(env,workflow,draft.kind==="video" ? inputs : {playlist_url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles});
         const queuedAt = Math.floor(Date.now() / 1000);
-        await reply(env,message.chat.id,`Queued!\nType: ${draft.kind}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`,
+        await reply(env,message.chat.id,`Queued!\nImport: ${draft.kind}\nVideo type: ${draft.mediaType}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`,
           { reply_markup: keyboard([[{text:"🛑 Cancel this job",data:`rr|cancel|${workflow}|${queuedAt}`} ]]) });
       } else if (["/start","/help","❔ Help"].includes(text)) {
         await reply(env,message.chat.id,"🎬 ReelRelay\n\nUse the menu below to add content, check the bot, or open your catalog.",{reply_markup:mainMenu()});
