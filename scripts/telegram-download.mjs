@@ -168,7 +168,7 @@ async function main() {
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-"));
   try {
-    const common = ["--no-playlist", "--no-progress"];
+    const common = ["--no-playlist"];
 
     const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], {
       maxBuffer: 8 * 1024 * 1024,
