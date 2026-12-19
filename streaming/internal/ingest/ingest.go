@@ -206,6 +206,52 @@ func (in *Ingester) vaultPeerResolved(ctx context.Context) (telegram.InputPeer, 
 	return peer, nil
 }
 
+// RegisterExisting indexes a message already uploaded to the configured vault.
+// It never forwards or copies media; it only creates the streaming metadata record.
+func (in *Ingester) RegisterExisting(ctx context.Context, messageID int32) Result {
+	if messageID <= 0 {
+		return Result{Err: errors.New("invalid vault message ID")}
+	}
+	primary := in.pool.Primary()
+	if primary == nil {
+		return Result{Err: errors.New("no primary client available")}
+	}
+	msgs, err := primary.GetMessages(in.vaultID, &telegram.SearchOption{IDs: int(messageID)})
+	if err != nil {
+		return Result{Err: fmt.Errorf("looking up existing vault message: %w", err)}
+	}
+	if len(msgs) == 0 || msgs[0].Message == nil || !msgs[0].IsMedia() {
+		return Result{Err: errors.New("vault message not found or has no media")}
+	}
+	msg := &msgs[0]
+	key := tgutil.FileKey(msg)
+	size := tgutil.ExtractSize(msg)
+	name, ok := tgutil.ExtractFileName(msg)
+	if key == "" || size <= 0 || !ok {
+		return Result{Err: errors.New("vault media metadata is incomplete")}
+	}
+	if existing, findErr := in.store.FindFileByKey(ctx, key); findErr != nil {
+		return Result{Err: fmt.Errorf("checking existing streaming record: %w", findErr)}
+	} else if existing != nil {
+		return Result{File: existing, Reused: true}
+	}
+	now := time.Now()
+	rec := store.FileRecord{
+		FileKey: key, Hash: deterministicHash(key), FileName: name,
+		MimeType: tgutil.ExtractMIME(msg), Size: size, MediaType: tgutil.MediaType(msg),
+		VaultMsgID: messageID, DCID: tgutil.ExtractDcID(msg),
+		CreatedAt: now, LastSeenAt: now,
+	}
+	if err := in.store.InsertFile(ctx, rec); err != nil {
+		if existing, findErr := in.store.FindFileByKey(ctx, key); findErr == nil && existing != nil {
+			return Result{File: existing, Reused: true}
+		}
+		return Result{Err: fmt.Errorf("saving streaming metadata: %w", err)}
+	}
+	in.log.Info("registered existing ReelRelay vault message", "vault_msg_id", messageID, "hash", rec.Hash, "file_name", name, "size", size)
+	return Result{File: &rec}
+}
+
 // Ingest forwards media to the vault, inserts a DB record, returns the result.
 // On a dedup hit it returns the existing record with Reused=true.
 func (in *Ingester) Ingest(ctx context.Context, msg *telegram.NewMessage) Result {
