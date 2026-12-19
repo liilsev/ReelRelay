@@ -1,0 +1,25 @@
+name: Validate ReelRelay streaming service
+
+on:
+  pull_request:
+    paths:
+      - "streaming/**"
+      - "telegram-worker/**"
+      - ".github/workflows/validate-streaming.yml"
+  push:
+    branches: [main]
+    paths:
+      - "streaming/**"
+      - "telegram-worker/**"
+      - ".github/workflows/validate-streaming.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-streaming:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build patched FileStreamBot
+        run: docker build -f streaming/Dockerfile .

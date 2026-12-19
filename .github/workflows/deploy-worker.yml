@@ -30,8 +30,14 @@ jobs:
             GITHUB_TOKEN
             ALLOWED_USER_ID
             WEBHOOK_SECRET
+            FSB_API_URL
+            FSB_API_SECRET
+            FSB_LOG_CHANNEL_ID
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.REELRELAY_GITHUB_PAT }}
           ALLOWED_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
           WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          FSB_API_URL: ${{ secrets.FSB_API_URL }}
+          FSB_API_SECRET: ${{ secrets.FSB_API_SECRET }}
+          FSB_LOG_CHANNEL_ID: ${{ secrets.FSB_LOG_CHANNEL_ID }}
