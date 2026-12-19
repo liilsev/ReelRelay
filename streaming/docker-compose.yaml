@@ -12,9 +12,6 @@ services:
       - "${PUBLIC_PORT:-8080}:8080"
     volumes:
       - fsb_state:/data
-    environment:
-      PORT: "8080"
-      HOST: ${FSB_PUBLIC_URL:?Set FSB_PUBLIC_URL in streaming/fsb.env}
 
 volumes:
   fsb_state:
