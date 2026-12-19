@@ -60,12 +60,11 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   // Content-Range protocol for /chunk, so do not split requests speculatively.
   const { VcdnClient } = await import("@vcdn/node");
   const vcdn = new VcdnClient(vcdnKey);
-  await onProgress(0, stat.size, "Starting VCDN SDK upload");
   const video = await vcdn.videos.upload({
     file: filePath,
     title: title || filename,
   });
-  await onProgress(stat.size, stat.size, "VCDN accepted the upload");
+  await onProgress(stat.size, stat.size);
   const id = video.id || video.videoId || null;
   const playback = video.playbackUrl || video.playback_url ||
     video.playback?.hls || (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
