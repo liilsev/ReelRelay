@@ -142,7 +142,7 @@ async function main() {
       const files = await fs.promises.readdir(dir);
       const file = files.find(n => n.startsWith(video.id) && /\.(mp4|mkv|webm)$/i.test(n));
       if (!file) throw new Error("Downloaded media file not found.");
-      const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);
+      const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: "720p", audioLanguage, audioType, subtitles, source: video.url });
       let stream = null;
       try { stream = await registerTelegramArchive(archive); }
       catch (error) { console.warn("Telegram archive saved, but streaming registration failed:", error.message); }
