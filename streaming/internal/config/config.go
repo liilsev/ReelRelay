@@ -22,6 +22,8 @@ type Config struct {
 	APIID          int32  `env:"TG_API_ID,required"`
 	APIHash        string `env:"TG_API_HASH,required,notEmpty"`
 	BotToken       string `env:"TG_BOT_TOKEN,required,notEmpty"`
+	DisableBot     bool   `env:"TG_DISABLE_BOT"`
+	RegisterSecret string `env:"TG_REGISTER_SECRET"`
 	VaultChannelID int64  `env:"TG_VAULT_CHANNEL_ID,required"`
 	OwnerUserID    int64  `env:"TG_OWNER_USER_ID"`
 	MongoURI       string `env:"TG_MONGO_URI,required,notEmpty"`
