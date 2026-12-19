@@ -34,18 +34,19 @@
       "stream_hash": null,
       "archive_provider": "telegram",
       "telegram_channel_id": "-1005901890601",
-      "telegram_message_id": 95,
-      "archive_url": "https://t.me/c/5901890601/95",
-      "telegram_document_id": "5852905341901087424",
-      "category": "short_dramas",
+      "telegram_message_id": 97,
+      "archive_url": "https://t.me/c/5901890601/97",
+      "telegram_document_id": "5852905341901087428",
+      "media_type": "Music Video",
+      "category": "Not specified",
       "quality": "1080p",
       "audio_language": "tn",
       "audio_type": "original",
-      "subtitles": "none",
+      "subtitles": "multi",
       "source": "direct_url",
-      "added_at": "2026-12-19T20:26:01.754Z"
+      "added_at": "2026-12-19T20:42:49.001Z"
     }
   ],
   "total_videos": 2,
-  "generated_at": "2026-12-19T20:26:01.754Z"
+  "generated_at": "2026-12-19T20:42:49.001Z"
 }
