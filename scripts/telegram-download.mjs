@@ -105,7 +105,11 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
 
   // Cloudflare rejects a single 359 MB request with HTTP 413. Send small,
   // sequential pieces to the same VCDN chunk endpoint instead.
-  const chunkSize = 8 * 1024 * 1024;
+  // 16 MiB stays well below Cloudflare's common 100 MB request cap while
+  // cutting the number of sequential HTTP requests roughly in half vs 8 MiB.
+  // Keep requests sequential: VCDN's public API does not document offsets or
+  // out-of-order/parallel chunk semantics, so concurrent POSTs could corrupt order.
+  const chunkSize = 16 * 1024 * 1024;
   const totalChunks = Math.ceil(stat.size / chunkSize);
   const handle = await fs.promises.open(filePath, "r");
   let sent = 0;
