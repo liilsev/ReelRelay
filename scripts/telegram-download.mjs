@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { Transform } from "node:stream";\nimport { uploadToTelegramStorage } from "./telegram-storage.mjs";
+import { Transform } from "node:stream";
+import { uploadToTelegramStorage } from "./telegram-storage.mjs";
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const vcdnKey = process.env.VCDN_API_KEY;
@@ -279,7 +280,12 @@ async function main() {
       description: String(metadata.description || ""),
       thumbnail: metadata.thumbnail || null,
       duration: Number.isFinite(metadata.duration) ? metadata.duration : null,
-      playback_url: result.playback || null,\n      archive_provider: "telegram",\n      telegram_channel_id: archive.channel_id,\n      telegram_message_id: archive.message_id,\n      archive_url: archive.archive_url,\n      telegram_document_id: archive.document_id,\n      archive_provider: "telegram",\n      telegram_channel_id: archive.channel_id,\n      telegram_message_id: archive.message_id,\n      archive_url: archive.archive_url,\n      telegram_document_id: archive.document_id,
+      playback_url: result.playback || null,
+      archive_provider: "telegram",
+      telegram_channel_id: archive.channel_id,
+      telegram_message_id: archive.message_id,
+      archive_url: archive.archive_url,
+      telegram_document_id: archive.document_id,
       category: contentCategory,
       audio_language: audioLanguage,
       audio_type: audioType,
