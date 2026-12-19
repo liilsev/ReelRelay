@@ -59,6 +59,8 @@ function safeMediaUrl(raw: string): string | null {
     const u = new URL(raw);
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
     if (u.username || u.password || ["localhost","127.0.0.1","0.0.0.0"].includes(u.hostname)) return null;
+    const host = u.hostname.toLowerCase().replace(/^www\\./, "");
+    if (["youtube.com","m.youtube.com","music.youtube.com","youtu.be"].includes(host)) return null;
     return u.toString();
   } catch { return null; }
 }
