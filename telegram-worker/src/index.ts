@@ -64,7 +64,7 @@ async function dispatchDownload(env: Env, url: string, chatId: number) {
     },
     body: JSON.stringify({
       ref: "main",
-      inputs: { url, chat_id: String(chatId), quality: "720p" },
+      inputs: { url, chat_id: String(chatId), quality: "best" },
     }),
   });
   if (response.status !== 204) {
