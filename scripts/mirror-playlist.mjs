@@ -150,10 +150,10 @@ async function main() {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-video-"));
     try {
       await notify(`Mirroring ${video.position}/${entries.length}: ${video.title} (target ${maxHeight}p–${minHeight}p)`);
-      const output = path.join(dir, "%(id)s.%(ext)s");
+      const output = path.join(dir, "%(title).200B.%(ext)s");
       await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", formatSelector, "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
       const files = await fs.promises.readdir(dir);
-      const file = files.find(n => n.startsWith(video.id) && /\.(mp4|mkv|webm)$/i.test(n));
+      const file = files.find(n => /\.(mp4|mkv|webm)$/i.test(n));
       if (!file) throw new Error("Downloaded media file not found.");
       const actualHeight = await detectVideoHeight(path.join(dir, file));
       const actualQuality = actualHeight ? `${actualHeight}p` : "unknown";
