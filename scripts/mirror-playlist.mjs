@@ -14,6 +14,7 @@ const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
 const audioType = process.env.AUDIO_TYPE || "original";
 const subtitles = process.env.SUBTITLE_LANGUAGES || "none";
 const playlistUrl = process.env.PLAYLIST_URL;
+const cookieData = process.env.YOUTUBE_COOKIES || "";
 const statePath = "data/mirror-state.json";
 const configPath = "data/mirror-config.json";
 const maxNew = Math.max(1, Math.min(20, Number(process.env.MAX_NEW_PER_RUN || 10)));
@@ -152,7 +153,8 @@ async function main() {
   }
   state.last_ids = nowIds;
   state.last_checked_at = new Date().toISOString();
-  state.playlist_title = playlist.title || state.title;\n  state.category = contentCategory; state.audio_language = audioLanguage; state.audio_type = audioType; state.subtitles = subtitles;
+  state.playlist_title = playlist.title || state.title;
+  state.category = contentCategory; state.audio_language = audioLanguage; state.audio_type = audioType; state.subtitles = subtitles;
   await fs.promises.mkdir("data", { recursive: true });
   const catalogItems = entries.filter(video => state.uploaded?.[video.id]?.playback_url).map(video => {
     const saved = state.uploaded[video.id];
@@ -160,7 +162,8 @@ async function main() {
       id: video.id, title: video.title, description: video.description || saved.description || "",
       thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
       channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
-      playback_url: saved.playback_url, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,\n      category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
+      playback_url: saved.playback_url, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
+      category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
     };
   });
   const catalog = {
