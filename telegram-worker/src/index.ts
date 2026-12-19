@@ -41,6 +41,16 @@ async function reply(env: Env, chatId: number, text: string, extra: Record<strin
 function keyboard(rows: {text:string;data:string}[][]) {
   return { inline_keyboard: rows.map(row => row.map(b => ({ text: b.text, callback_data: b.data }))) };
 }
+function mainMenu() {
+  return {
+    keyboard: [
+      [{ text: "➕ Add content" }, { text: "📊 Status" }],
+      [{ text: "📚 Catalog" }, { text: "❔ Help" }],
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+  };
+}
 async function answerCallback(env: Env, id: string) {
   await telegramCall(env, "answerCallbackQuery", { callback_query_id: id });
 }
@@ -187,10 +197,18 @@ export default {
         const queuedAt = Math.floor(Date.now() / 1000);
         await reply(env,message.chat.id,`Queued!\nType: ${draft.kind}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`,
           { reply_markup: keyboard([[{text:"🛑 Cancel this job",data:`rr|cancel|${workflow}|${queuedAt}`} ]]) });
-      } else if (text==="/start" || text==="/help" || text==="/add") {
-        await reply(env,message.chat.id,"🎬 ReelRelay\n\nChoose what you want to add:",{reply_markup:keyboard([[{text:"🎞️ Single video",data:"rr|kind|video"},{text:"📚 Video playlist",data:"rr|kind|playlist"}]])});
-      } else if (text==="/status") await reply(env,message.chat.id,"ReelRelay is online. Send /add to add content.");
-      else await reply(env,message.chat.id,"Send /add to start adding a video or playlist.");
+      } else if (["/start","/help","❔ Help"].includes(text)) {
+        await reply(env,message.chat.id,"🎬 ReelRelay\\n\\nUse the menu below to add content, check the bot, or open your catalog.",{reply_markup:mainMenu()});
+      } else if (["/add","➕ Add content"].includes(text)) {
+        await reply(env,message.chat.id,"Choose what you want to add:",{reply_markup:keyboard([[{text:"🎞️ Single video",data:"rr|kind|video"},{text:"📚 Video playlist",data:"rr|kind|playlist"}]])});
+      } else if (["/status","📊 Status"].includes(text)) {
+        await reply(env,message.chat.id,"ReelRelay status\\n🟢 Bot is online and ready.",{reply_markup:mainMenu()});
+      } else if (text==="📚 Catalog") {
+        const catalogUrl=new URL("/catalog",request.url).toString();
+        await reply(env,message.chat.id,"📚 Your ReelRelay catalog:\\n"+catalogUrl,{reply_markup:mainMenu()});
+      } else {
+        await reply(env,message.chat.id,"Choose an action from the menu below, or send /add.",{reply_markup:mainMenu()});
+      }
     } catch (error) {
       const reason=error instanceof Error?error.message:"Unknown error";
       const chatId=update.message?.chat.id||update.callback_query?.message?.chat.id;
