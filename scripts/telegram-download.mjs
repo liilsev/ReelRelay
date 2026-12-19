@@ -16,12 +16,29 @@ const quality = process.env.QUALITY || "720p";
 
 async function telegram(text) {
   if (!botToken || !chatId) return null;
-  const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
-  });
-  const data = await response.json().catch(() => ({}));
-  return data.ok ? data.result?.message_id : null;
+  const endpoint = `https://api.telegram.org/bot${botToken}/sendMessage`;
+  // Telegram is only the progress/notification channel. A temporary Telegram
+  // outage must never cancel a download or VCDN upload.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (data.ok) return data.result?.message_id ?? null;
+      console.warn(`Telegram sendMessage returned HTTP ${response.status}: ${JSON.stringify(data).slice(0, 300)}`);
+      // Do not retry permanent API errors such as invalid chat/token.
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) return null;
+    } catch (error) {
+      console.warn(`Telegram notification attempt ${attempt}/3 failed: ${error?.cause?.code || error?.message || "unknown network error"}`);
+    }
+    if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+  }
+  console.warn("Telegram notifications unavailable; continuing without progress messages.");
+  return null;
 }
 async function editTelegram(messageId, text) {
   if (!messageId) return;
