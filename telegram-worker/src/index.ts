@@ -94,8 +94,23 @@ async function dispatchMirror(env: Env, url: string, chatId: number) {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/catalog" || url.pathname === "/catalog.json") {
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD, OPTIONS", "cache-control": "public, max-age=60", "content-type": "application/json; charset=utf-8" };
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: cors });
+      const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/catalog.json?ref=main`;
+      const result = await fetch(endpoint, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${env.GITHUB_TOKEN}`, "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Catalog" } });
+      if (!result.ok) return new Response(JSON.stringify({ error: "catalog_unavailable", status: result.status }), { status: result.status, headers: cors });
+      const file = await result.json() as { content?: string; encoding?: string };
+      if (!file.content || file.encoding !== "base64") return new Response(JSON.stringify({ error: "catalog_invalid" }), { status: 502, headers: cors });
+      const binary = atob(file.content.replace(/\s/g, ""));
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+      const body = new TextDecoder().decode(bytes);
+      return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { ...cors, etag: result.headers.get("etag") || "" } });
+    }
     if (request.method !== "POST") {
-      return new Response("ReelRelay Telegram webhook is running.", { status: 200 });
+      return new Response("ReelRelay Telegram webhook is running. Catalog: /catalog", { status: 200 });
     }
 
     const suppliedSecret = request.headers.get("x-telegram-bot-api-secret-token") || "";
