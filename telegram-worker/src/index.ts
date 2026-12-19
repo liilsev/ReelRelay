@@ -131,18 +131,18 @@ export default {
         });
       }
 
-      const clean = (value: unknown) => String(value ?? "").replace(/[\\r\\n]/g, " ").replace(/"/g, "'").trim();
+      const clean = (value: unknown) => String(value ?? "").replaceAll(String.fromCharCode(13), " ").replaceAll(String.fromCharCode(10), " ").replace(/"/g, "'").trim();
       const lines = ["#EXTM3U"];
       for (const video of Array.isArray(catalog.videos) ? catalog.videos : []) {
         const stream = typeof video.playback_url === "string" ? video.playback_url.trim() : "";
-        if (!/^https:\\/\\//i.test(stream)) continue;
+        if (!stream.toLowerCase().startsWith("https://")) continue;
         const title = clean(video.title || video.id || "Untitled video") || "Untitled video";
         const logo = clean(video.thumbnail || "");
-        const duration = Number.isFinite(Number(video.duration)) ? Math.max(0, Math.floor(Number(video.duration))) : -1;
+        const duration = video.duration != null && Number.isFinite(Number(video.duration)) ? Math.max(0, Math.floor(Number(video.duration))) : -1;
         lines.push(`#EXTINF:${duration} tvg-id="${clean(video.id)}"${logo ? ` tvg-logo="${logo}"` : ""} group-title="ReelRelay",${title}`);
         lines.push(stream);
       }
-      const playlist = lines.join("\\n") + "\\n";
+      const playlist = lines.join(String.fromCharCode(10)) + String.fromCharCode(10);
       return new Response(request.method === "HEAD" ? null : playlist, {
         status: 200,
         headers: { ...cors, "content-length": String(new TextEncoder().encode(playlist).length) },
