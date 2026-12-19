@@ -82,16 +82,34 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
     },
   });
   const stream = fs.createReadStream(filePath).pipe(progressStream);
-  const chunk = await fetch(`${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`, {
-    method: "POST",
-    headers: vcdnHeaders({
-      "content-type": "application/octet-stream",
-      "content-length": String(stat.size),
-    }),
-    body: stream,
-    duplex: "half",
-  });
-  if (!chunk.ok) await responseError(chunk, "VCDN file upload");
+  const chunkSize = 16 * 1024 * 1024;
+  for (let offset = 0; offset < stat.size; offset += chunkSize) {
+    const end = Math.min(offset + chunkSize, stat.size) - 1;
+    const length = end - offset + 1;
+    const progressStream = new Transform({
+      transform(chunk, encoding, callback) {
+        sent += chunk.length;
+        const now = Date.now();
+        if (now - lastUpdate >= 2500 || sent >= stat.size) {
+          lastUpdate = now;
+          Promise.resolve(onProgress(sent, stat.size)).catch(() => {});
+        }
+        callback(null, chunk);
+      },
+    });
+    const stream = fs.createReadStream(filePath, { start: offset, end }).pipe(progressStream);
+    const chunk = await fetch(`${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`, {
+      method: "POST",
+      headers: vcdnHeaders({
+        "content-type": "application/octet-stream",
+        "content-length": String(length),
+        "content-range": `bytes ${offset}-${end}/${stat.size}`,
+      }),
+      body: stream,
+      duplex: "half",
+    });
+    if (!chunk.ok) await responseError(chunk, `VCDN chunk upload (${offset}-${end})`);
+  }
 
   const complete = await fetch(`${vcdnBase}/api/v1/upload/complete`, {
     method: "POST",
