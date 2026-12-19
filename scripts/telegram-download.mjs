@@ -192,8 +192,8 @@ async function main() {
     const extension = path.extname(filename).toLowerCase();
     const safeTitle = title
       .normalize("NFKC")
-      .replace(/[\\/:*?"<>|\\u0000-\\u001F]/g, " ")
-      .replace(/\\s+/g, " ")
+      .replace(/[\\/:*?"<>|\u0000-\u001F]/g, " ")
+      .replace(/\s+/g, " ")
       .replace(/[. ]+$/g, "")
       .trim()
       .slice(0, 180) || String(metadata.id || "video");
