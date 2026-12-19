@@ -105,7 +105,7 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
 
   // Keep requests below Cloudflare's request-body ceiling. VCDN's public API
   // documents this endpoint but not parallel offsets, so preserve file order.
-  const chunkSize = 8 * 1024 * 1024;
+  const chunkSize = 16 * 1024 * 1024;
   const totalChunks = Math.ceil(stat.size / chunkSize);
   const handle = await fs.promises.open(filePath, "r");
   let sent = 0;
