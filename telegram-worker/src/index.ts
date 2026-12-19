@@ -95,16 +95,58 @@ async function dispatchMirror(env: Env, url: string, chatId: number) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/catalog" || url.pathname === "/catalog.json") {
-      const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD, OPTIONS", "cache-control": "public, max-age=60", "content-type": "application/json; charset=utf-8" };
+    if (url.pathname === "/catalog" || url.pathname === "/catalog.json" || url.pathname === "/playlist.m3u" || url.pathname === "/playlist") {
+      const isPlaylist = url.pathname === "/playlist.m3u" || url.pathname === "/playlist";
+      const cors = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, HEAD, OPTIONS",
+        "cache-control": "public, max-age=60, s-maxage=60",
+        "content-type": isPlaylist ? "audio/x-mpegurl; charset=utf-8" : "application/json; charset=utf-8",
+      };
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: cors });
+
+      // Read the private GitHub catalog server-side. The repository token never
+      // reaches the app or playlist consumers.
       const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/catalog.json?ref=main`;
-      const result = await fetch(endpoint, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${env.GITHUB_TOKEN}`, "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Catalog" } });
-      if (!result.ok) return new Response(JSON.stringify({ error: "catalog_unavailable", status: result.status }), { status: result.status, headers: cors });
-      const body = await result.text();
-      try { JSON.parse(body); } catch { return new Response(JSON.stringify({ error: "catalog_invalid" }), { status: 502, headers: cors }); }
-      return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { ...cors, etag: result.headers.get("etag") || "" } });
+      const result = await fetch(endpoint, {
+        headers: {
+          accept: "application/vnd.github.raw",
+          authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "ReelRelay-Catalog",
+        },
+      });
+      if (!result.ok) return new Response(JSON.stringify({ error: "catalog_unavailable", status: result.status }), { status: result.status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
+
+      const raw = await result.text();
+      let catalog: any;
+      try { catalog = JSON.parse(raw); }
+      catch { return new Response(JSON.stringify({ error: "catalog_invalid" }), { status: 502, headers: { ...cors, "content-type": "application/json; charset=utf-8" } }); }
+
+      if (!isPlaylist) {
+        return new Response(request.method === "HEAD" ? null : raw, {
+          status: 200,
+          headers: { ...cors, etag: result.headers.get("etag") || "" },
+        });
+      }
+
+      const clean = (value: unknown) => String(value ?? "").replace(/[\\r\\n]/g, " ").replace(/"/g, "'").trim();
+      const lines = ["#EXTM3U"];
+      for (const video of Array.isArray(catalog.videos) ? catalog.videos : []) {
+        const stream = typeof video.playback_url === "string" ? video.playback_url.trim() : "";
+        if (!/^https:\\/\\//i.test(stream)) continue;
+        const title = clean(video.title || video.id || "Untitled video") || "Untitled video";
+        const logo = clean(video.thumbnail || "");
+        const duration = Number.isFinite(Number(video.duration)) ? Math.max(0, Math.floor(Number(video.duration))) : -1;
+        lines.push(`#EXTINF:${duration} tvg-id="${clean(video.id)}"${logo ? ` tvg-logo="${logo}"` : ""} group-title="ReelRelay",${title}`);
+        lines.push(stream);
+      }
+      const playlist = lines.join("\\n") + "\\n";
+      return new Response(request.method === "HEAD" ? null : playlist, {
+        status: 200,
+        headers: { ...cors, "content-length": String(new TextEncoder().encode(playlist).length) },
+      });
     }
     if (request.method !== "POST") {
       return new Response("ReelRelay Telegram webhook is running. Catalog: /catalog", { status: 200 });
