@@ -56,21 +56,52 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const stat = await fs.promises.stat(filePath);
   if (!stat.size) throw new Error("yt-dlp produced an empty file.");
 
-  // Use VCDN's official Node SDK. The REST docs do not define a multi-request
-  // Content-Range protocol for /chunk, so do not split requests speculatively.
-  const { VcdnClient } = await import("@vcdn/node");
-  const vcdn = new VcdnClient(vcdnKey);
-  const video = await vcdn.videos.upload({
-    file: filePath,
-    title: title || filename,
+  // VCDN REST upload: initialize, send bounded chunks, then complete.
+  const initResponse = await fetch(`${vcdnBase}/api/v1/upload/init`, {
+    method: "POST",
+    headers: vcdnHeaders({ "content-type": "application/json" }),
+    body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
   });
-  await onProgress(stat.size, stat.size);
-  const id = video.id || video.videoId || null;
-  const playback = video.playbackUrl || video.playback_url ||
+  if (!initResponse.ok) await responseError(initResponse, "VCDN upload initialization");
+  const init = await initResponse.json();
+  const uploadId = init.upload_id || init.uploadId || init.id;
+  if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
+
+  const chunkSize = 8 * 1024 * 1024;
+  const handle = await fs.promises.open(filePath, "r");
+  let sent = 0;
+  try {
+    while (sent < stat.size) {
+      const length = Math.min(chunkSize, stat.size - sent);
+      const buffer = Buffer.allocUnsafe(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, sent);
+      if (!bytesRead) throw new Error("Unexpected end of file while reading upload chunk.");
+      const chunkResponse = await fetch(`${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`, {
+        method: "POST",
+        headers: vcdnHeaders({ "content-type": "application/octet-stream" }),
+        body: buffer.subarray(0, bytesRead),
+      });
+      if (!chunkResponse.ok) await responseError(chunkResponse, `VCDN upload chunk at byte ${sent}`);
+      sent += bytesRead;
+      await onProgress(sent, stat.size);
+    }
+  } finally {
+    await handle.close();
+  }
+
+  const completeResponse = await fetch(`${vcdnBase}/api/v1/upload/complete`, {
+    method: "POST",
+    headers: vcdnHeaders({ "content-type": "application/json" }),
+    body: JSON.stringify({ upload_id: uploadId }),
+  });
+  if (!completeResponse.ok) await responseError(completeResponse, "VCDN upload completion");
+  const video = await completeResponse.json();
+  const id = video.id || null;
+  const playback = video.playback_url || video.playbackUrl ||
     video.playback?.hls || (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
-  const embed = video.embedUrl || video.embed_url ||
+  const embed = video.embed_url || video.embedUrl ||
     video.playback?.embed || (id ? `https://embed.vcdn.me/${id}` : null);
-  if (!playback) throw new Error("VCDN SDK completed without returning a playback URL.");
+  if (!playback) throw new Error("VCDN completed the upload without returning a playback URL.");
   return { id, playback, embed };
 }
 
