@@ -96,21 +96,32 @@ jobs:
           const uploadId = init.upload_id || init.uploadId || init.id;
           if (!uploadId) throw new Error("VCDN did not return upload_id.");
 
-          console.log("2/3 Upload complete file in one request");
+          console.log("2/3 Upload in sequential 16 MiB requests (Cloudflare single-request limit)");
           console.log("File size: " + (stat.size / 1048576).toFixed(1) + " MiB");
           const started = Date.now();
-          const response = await fetch(base + "/api/v1/upload/" + encodeURIComponent(uploadId) + "/chunk", {
-            method: "POST",
-            headers: headers({
-              "Content-Type": "application/octet-stream",
-              "Content-Length": String(stat.size)
-            }),
-            body: fs.createReadStream(file),
-            duplex: "half",
-            signal: AbortSignal.timeout(30 * 60 * 1000)
-          });
-          await readResponse(response, "Upload file");
-          console.log("Uploaded file in " + ((Date.now() - started) / 1000).toFixed(1) + " seconds");
+          const chunkSize = 16 * 1024 * 1024;
+          let uploaded = 0;
+          let part = 0;
+          while (uploaded < stat.size) {
+            const length = Math.min(chunkSize, stat.size - uploaded);
+            const end = uploaded + length - 1;
+            part++;
+            console.log("Uploading chunk " + part + " (" + (length / 1048576).toFixed(1) + " MiB)");
+            const response = await fetch(base + "/api/v1/upload/" + encodeURIComponent(uploadId) + "/chunk", {
+              method: "POST",
+              headers: headers({
+                "Content-Type": "application/octet-stream",
+                "Content-Length": String(length)
+              }),
+              body: fs.createReadStream(file, { start: uploaded, end }),
+              duplex: "half",
+              signal: AbortSignal.timeout(10 * 60 * 1000)
+            });
+            await readResponse(response, "Upload chunk " + part);
+            uploaded += length;
+            console.log("Progress: " + (uploaded / stat.size * 100).toFixed(1) + "%");
+          }
+          console.log("Uploaded " + part + " chunks in " + ((Date.now() - started) / 1000).toFixed(1) + " seconds");
 
           console.log("3/3 Complete upload");
           const completeResponse = await fetch(base + "/api/v1/upload/complete", {
