@@ -97,6 +97,35 @@ async function main() {
   const current = new Set(nowIds);
   const removed = [...previous].filter(id => !current.has(id));
   const fresh = entries.filter(v => !state.uploaded?.[v.id]).slice(0, maxNew);
+
+  // Retry streaming registration for videos already archived in Telegram.
+  // This repairs temporary gateway outages without downloading or uploading
+  // those videos again.
+  await fs.promises.mkdir("data", { recursive: true });
+  for (const video of entries) {
+    const saved = state.uploaded?.[video.id];
+    if (!saved?.telegram_message_id || saved.playback_url) continue;
+    try {
+      const stream = await registerTelegramArchive({
+        channel_id: saved.telegram_channel_id,
+        message_id: saved.telegram_message_id,
+      });
+      if (!stream?.raw_url) continue;
+      Object.assign(saved, {
+        playback_url: stream.raw_url,
+        player_url: stream.player_url || null,
+        direct_stream_url: stream.raw_url,
+        stream_urls: stream.stream_urls || [stream.raw_url],
+        player_urls: stream.player_urls || (stream.player_url ? [stream.player_url] : []),
+        stream_provider: "thundergo",
+        stream_hash: stream.hash || null,
+      });
+      await fs.promises.writeFile(statePath, JSON.stringify(state, null, 2) + "\\n");
+      await notify(`Streaming link restored for archived video: ${video.title}`);
+    } catch (error) {
+      console.warn(`Could not restore streaming link for ${video.title}:`, error?.message || error);
+    }
+  }
   await notify(`ReelRelay mirror check: ${state.title}\nPlaylist videos: ${entries.length}\nNew videos queued: ${fresh.length}\nRemoved since last check: ${removed.length}`);
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-mirror-"));
   let succeeded = 0, failed = 0;
