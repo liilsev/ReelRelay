@@ -131,7 +131,7 @@ jobs:
           });
           const complete = await readResponse(completeResponse, "Complete");
           const video = complete.data?.video || complete.data || complete.video || complete;
-          const id = video.id || video.video_id || complete.id || complete.video_id;
+          const id = video.id || video.video_id || video.videoId || complete.id || complete.video_id || complete.videoId;
           const playback = video.playback_url || video.playback?.hls || complete.playback_url ||
             (id ? "https://stream.vcdn.me/" + id + "/master.m3u8" : null);
           if (!id && !playback) throw new Error("Upload completed but no video ID/playback URL was returned.");
