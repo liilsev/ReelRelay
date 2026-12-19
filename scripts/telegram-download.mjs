@@ -6,7 +6,6 @@ import { Transform } from "node:stream";
 import { uploadToTelegramStorage } from "./telegram-storage.mjs";
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
-const vcdnKey = process.env.VCDN_API_KEY;
 const vcdnBase = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
 const contentCategory = process.env.CONTENT_CATEGORY || "other";
 const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
@@ -61,102 +60,6 @@ function assertVideoUrl(raw) {
   }
 }
 
-function vcdnHeaders(extra = {}) {
-  return {
-    authorization: `Bearer ${vcdnKey}`,
-    "x-api-key": vcdnKey,
-    accept: "application/json",
-    ...extra,
-  };
-}
-
-async function responseError(response, label) {
-  const body = await response.text().catch(() => "");
-  throw new Error(label + " failed (HTTP " + response.status + "): " + body.slice(0, 250));
-}
-
-async function vcdnFetch(url, options, label, timeoutMs = 180000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error("request timed out")), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } catch (error) {
-    const cause = error?.cause;
-    const detail = [error?.message, cause?.code, cause?.message].filter(Boolean).join(" / ");
-    throw new Error(label + " network request failed: " + (detail || "unknown fetch error"));
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function uploadToVcdn(filePath, title, filename, onProgress = async () => {}) {
-  const stat = await fs.promises.stat(filePath);
-  if (!stat.size) throw new Error("Downloader produced an empty file.");
-
-  await onProgress(0, stat.size, "Initializing VCDN upload…");
-  const initResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/init`, {
-    method: "POST",
-    headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
-  }, "VCDN upload initialization", 180000);
-  if (!initResponse.ok) await responseError(initResponse, "VCDN upload initialization");
-  const init = await initResponse.json();
-  const uploadId = init.upload_id || init.uploadId || init.id;
-  if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
-
-  // Cloudflare rejects large single-request bodies (HTTP 413). Use bounded,
-  // sequential 16 MiB requests to the VCDN chunk endpoint.
-  const chunkSize = 16 * 1024 * 1024;
-  let uploaded = 0;
-  let part = 0;
-  await onProgress(0, stat.size, "Uploading video to VCDN…");
-  while (uploaded < stat.size) {
-    const length = Math.min(chunkSize, stat.size - uploaded);
-    const end = uploaded + length - 1;
-    part += 1;
-    const response = await vcdnFetch(
-      `${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
-      {
-        method: "POST",
-        headers: vcdnHeaders({
-          "content-type": "application/octet-stream",
-          "content-length": String(length),
-        }),
-        body: fs.createReadStream(filePath, { start: uploaded, end }),
-        duplex: "half",
-      },
-      `VCDN upload chunk ${part}`,
-      10 * 60 * 1000
-    );
-    if (!response.ok) await responseError(response, `VCDN upload chunk ${part}`);
-    uploaded += length;
-    await onProgress(uploaded, stat.size, `Uploading video to VCDN… (chunk ${part})`);
-  }
-
-  await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
-  const completeResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/complete`, {
-    method: "POST",
-    headers: vcdnHeaders({ "content-type": "application/json" }),
-    body: JSON.stringify({ uploadId }),
-  }, "VCDN upload completion", 180000);
-  if (!completeResponse.ok) await responseError(completeResponse, "VCDN upload completion");
-  const responseText = await completeResponse.text();
-  let payload;
-  try { payload = JSON.parse(responseText); }
-  catch { throw new Error("VCDN completion returned non-JSON response: " + responseText.slice(0, 500)); }
-  const video = payload?.data?.video || payload?.data || payload?.video || payload?.result || payload;
-  const id = video.id || video.video_id || video.videoId || payload.id || payload.video_id || payload.videoId || null;
-  const playback = video.playback_url || video.playbackUrl ||
-    video.playback?.hls || video.playback?.url ||
-    payload.playback_url || payload.playbackUrl || payload.playback?.hls ||
-    (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
-  const embed = video.embed_url || video.embedUrl || video.playback?.embed ||
-    payload.embed_url || payload.embedUrl || payload.playback?.embed ||
-    (id ? `https://embed.vcdn.me/${id}` : null);
-  if (!playback) throw new Error("VCDN completion response had no recognizable video ID or playback URL: " + JSON.stringify(payload).slice(0, 700));
-  return { id, playback, embed };
-}
-
 async function runYtDlp(args, options = {}) {
   let cookieDir;
   const finalArgs = [...args];
@@ -207,6 +110,37 @@ async function runYtDlp(args, options = {}) {
   }
 }
 
+
+async function registerTelegramArchive(archive) {
+  const bases = (process.env.REELRELAY_STREAM_URL || "").split(",").map(x => { let v = x.trim(); while (v.endsWith("/")) v = v.slice(0, -1); return v; }).filter(Boolean);
+  const secret = process.env.REELRELAY_REGISTER_SECRET || "";
+  if (!bases.length || !secret) {
+    console.warn("ThunderGo streaming registration skipped: REELRELAY_STREAM_URL or REELRELAY_REGISTER_SECRET is missing.");
+    return null;
+  }
+  const registered = [];
+  for (const base of bases) {
+    try {
+      const response = await fetch(base + "/api/register", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + secret },
+        body: JSON.stringify({ channel_id: Number(archive.channel_id), message_id: Number(archive.message_id) }),
+        signal: AbortSignal.timeout(60000),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.raw_url) throw new Error("HTTP " + response.status + " " + JSON.stringify(payload).slice(0, 250));
+      registered.push(payload);
+    } catch (error) {
+      console.warn("ThunderGo registration failed for " + base + ": " + (error?.message || error));
+    }
+  }
+  if (!registered.length) throw new Error("No ReelRelay streaming gateway could register the existing Telegram message.");
+  return {
+    ...registered[0],
+    stream_urls: registered.map(x => x.raw_url),
+    player_urls: registered.map(x => x.player_url),
+  };
+}
 async function main() {
   const url = process.env.MEDIA_URL;
   if (!url || !botToken || !chatId) throw new Error("Missing media URL or Telegram notification settings.");
@@ -258,14 +192,17 @@ async function main() {
 
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
     const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`);
-    let result = { id: null, playback: null, embed: null };
+    let stream = null;
     try {
-      result = await uploadToVcdn(filePath, title, filename);
+      stream = await registerTelegramArchive(archive);
     } catch (error) {
-      console.warn("Telegram archive saved; VCDN playback upload failed:", error.message);
+      console.warn("Telegram archive saved, but streaming registration failed:", error.message);
     }
+    // The Telegram vault is the only media storage. Do not upload a second
+    // copy to VCDN; ThunderGo serves this exact Telegram message.
     const lines = [`Telegram archive saved: ${title}`, archive.archive_url];
-    if (result.playback) lines.push(`Playback: ${result.playback}`);
+    if (stream?.player_url) lines.push(`ThunderGo player: ${stream.player_url}`);
+    if (stream?.raw_url) lines.push(`ThunderGo stream: ${stream.raw_url}`);
     await editTelegram(statusId, lines.join("\n"));
 
     const catalogPath = "data/catalog.json";
@@ -273,14 +210,20 @@ async function main() {
     let catalog = { schema_version: 1, generated_at: new Date().toISOString(), videos: [] };
     try { catalog = JSON.parse(await fs.promises.readFile(catalogPath, "utf8")); } catch {}
     catalog.videos = Array.isArray(catalog.videos) ? catalog.videos : [];
-    catalog.videos = catalog.videos.filter(v => v.id !== String(result.id || metadata.id || title));
+    catalog.videos = catalog.videos.filter(v => v.id !== String(metadata.id || title));
     catalog.videos.push({
-      id: String(result.id || metadata.id || title),
+      id: String(metadata.id || title),
       title,
       description: String(metadata.description || ""),
       thumbnail: metadata.thumbnail || null,
       duration: Number.isFinite(metadata.duration) ? metadata.duration : null,
-      playback_url: result.playback || null,
+      playback_url: stream?.raw_url || null,
+      player_url: stream?.player_url || null,
+      direct_stream_url: stream?.raw_url || null,
+      stream_urls: stream?.stream_urls || [],
+      player_urls: stream?.player_urls || [],
+      stream_provider: stream ? "thundergo" : null,
+      stream_hash: stream?.hash || null,
       archive_provider: "telegram",
       telegram_channel_id: archive.channel_id,
       telegram_message_id: archive.message_id,

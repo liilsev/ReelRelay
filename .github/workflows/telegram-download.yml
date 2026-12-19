@@ -74,6 +74,8 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TELEGRAM_SESSION_STRING: ${{ secrets.TELEGRAM_SESSION_STRING }}
           TELEGRAM_STORAGE_CHAT_ID: ${{ secrets.TELEGRAM_STORAGE_CHAT_ID }}
+          REELRELAY_STREAM_URL: ${{ secrets.REELRELAY_STREAM_URL }}
+          REELRELAY_REGISTER_SECRET: ${{ secrets.REELRELAY_REGISTER_SECRET }}
           VCDN_API_KEY: ${{ secrets.VCDN_API_KEY }}
           VCDN_BASE_URL: ${{ secrets.VCDN_BASE_URL }}
         run: node scripts/telegram-download.mjs

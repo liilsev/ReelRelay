@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: reelrelay-stream-render
+    runtime: docker
+    dockerfilePath: ./streaming/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: TG_API_ID
+        sync: false
+      - key: TG_API_HASH
+        sync: false
+      - key: TG_BOT_TOKEN
+        sync: false
+      - key: TG_VAULT_CHANNEL_ID
+        value: "-1005901890601"
+      - key: TG_MONGO_URI
+        sync: false
+      - key: TG_URL
+        sync: false
+      - key: TG_DISABLE_BOT
+        value: "true"
+      - key: TG_REGISTER_SECRET
+        sync: false
+      - key: TG_BIND_ADDRESS
+        value: "0.0.0.0"
+      - key: TG_DATA_DIR
+        value: "/app/data"

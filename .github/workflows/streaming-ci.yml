@@ -1,0 +1,28 @@
+name: ReelRelay Streaming Engine CI
+
+on:
+  pull_request:
+    paths:
+      - "streaming/**"
+      - ".github/workflows/streaming-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "streaming/**"
+      - ".github/workflows/streaming-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: streaming/go.mod
+          cache-dependency-path: streaming/go.sum
+      - name: Test ThunderGo streaming engine
+        working-directory: streaming
+        run: go test ./...
