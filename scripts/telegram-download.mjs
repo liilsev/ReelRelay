@@ -87,7 +87,8 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const chunkSize = 32 * 1024 * 1024;
   const handle = await fs.promises.open(filePath, "r");
   let sent = 0;
-  let lastProgressAt = 0;
+  const uploadStartedAt = Date.now();
+  let lastProgressAt = uploadStartedAt;
   try {
     while (sent < stat.size) {
       const length = Math.min(chunkSize, stat.size - sent);
@@ -105,9 +106,13 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
       const now = Date.now();
       // Telegram edits are status updates, not part of the data path.
       // Avoid making every chunk wait on a Telegram API round-trip.
-      if (now - lastProgressAt >= 5000 || sent === stat.size) {
+      if (now - lastProgressAt >= 3000 || sent === stat.size) {
         lastProgressAt = now;
-        await onProgress(sent, stat.size);
+        const elapsed = Math.max(0.001, (now - uploadStartedAt) / 1000);
+        const mbps = sent / 1048576 / elapsed;
+        const speed = mbps.toFixed(2) + " MB/s (" + (mbps * 8).toFixed(1) + " Mbps)";
+        const eta = sent > 0 ? Math.ceil((stat.size - sent) / (sent / elapsed)) : null;
+        await onProgress(sent, stat.size, "Uploading", speed, eta, Math.ceil(sent / chunkSize), Math.ceil(stat.size / chunkSize), elapsed);
       }
     }
   } finally {
@@ -230,7 +235,7 @@ async function main() {
     const filePath = path.join(dir, filename);
 
     await editTelegram(statusId, `✅ Download complete: ${title}\n☁️ Uploading to VCDN…`);
-    const result = await uploadToVcdn(filePath, title, filename, (sent, total, stage = "Uploading…") => editTelegram(statusId, `☁️ VCDN: ${title}\n${stage}\nProgress: ${Math.min(100, Math.floor(sent / total * 100))}%\nTransferred: ${(sent / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`));
+    const result = await uploadToVcdn(filePath, title, filename, (sent, total, stage = "Preparing…", speed = "—", eta = null, chunk = 0, chunks = 0, elapsed = 0) => editTelegram(statusId, `☁️ VCDN upload: ${title}\n${stage}\nProgress: ${Math.min(100, Math.floor(sent / total * 100))}%\nTransferred: ${(sent / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB\nSpeed: ${speed}\n${chunk ? `Chunk: ${chunk}/${chunks}\n` : ""}Elapsed: ${Math.floor(elapsed / 60)}m ${Math.floor(elapsed % 60)}s\nETA: ${eta == null ? "calculating…" : `${Math.floor(eta / 60)}m ${eta % 60}s`}`));
     const lines = [`Uploaded to VCDN: ${title}`];
     if (result.playback) lines.push(`Playback: ${result.playback}`);
     if (result.embed) lines.push(`Embed: ${result.embed}`);
