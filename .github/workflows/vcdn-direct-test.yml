@@ -46,9 +46,9 @@ jobs:
           if [[ -n "$YOUTUBE_COOKIES" ]]; then
             printf '%s\n' "$YOUTUBE_COOKIES" > "$RUNNER_TEMP/vcdn-api-test/cookies.txt"
             chmod 600 "$RUNNER_TEMP/vcdn-api-test/cookies.txt"
-            COOKIE_ARGS=(--cookies "$RUNNER_TEMP/vcdn-api-test/cookies.txt" --extractor-args "youtube:player_client=default,web_embedded")
+            COOKIE_ARGS=(--cookies "$RUNNER_TEMP/vcdn-api-test/cookies.txt" --extractor-args "youtube:player_client=default,-web_embedded")
           fi
-          yt-dlp --no-playlist --js-runtimes deno "${COOKIE_ARGS[@]}" -f 'bv*[height<=480]+ba/b[height<=480]' --merge-output-format mp4 -o "$RUNNER_TEMP/vcdn-api-test/video.%(ext)s" "$MEDIA_URL"
+          yt-dlp --no-playlist --js-runtimes deno --remote-components ejs:github "${COOKIE_ARGS[@]}" -f 'bv*[height<=480]+ba/b[height<=480]' --merge-output-format mp4 -o "$RUNNER_TEMP/vcdn-api-test/video.%(ext)s" "$MEDIA_URL"
           FILE="$(find "$RUNNER_TEMP/vcdn-api-test" -maxdepth 1 -type f ! -name cookies.txt | head -n 1)"
           test -n "$FILE"
           echo "UPLOAD_FILE=$FILE" >> "$GITHUB_ENV"
