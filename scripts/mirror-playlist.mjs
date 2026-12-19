@@ -1,0 +1,117 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const botToken = process.env.TELEGRAM_BOT_TOKEN;
+const chatId = process.env.TELEGRAM_CHAT_ID;
+const key = process.env.VCDN_API_KEY;
+const base = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
+const cookies = process.env.YOUTUBE_COOKIES?.trim();
+const playlistUrl = process.env.PLAYLIST_URL;
+const statePath = "data/mirror-state.json";
+const configPath = "data/mirror-config.json";
+const maxNew = Math.max(1, Math.min(20, Number(process.env.MAX_NEW_PER_RUN || 10)));
+
+async function notify(message) {
+  if (!botToken || !chatId) return;
+  const r = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, text: message.slice(0, 3900), disable_web_page_preview: true })
+  });
+  if (!r.ok) console.error("Telegram notification failed:", r.status);
+}
+function headers(extra = {}) {
+  return { authorization: `Bearer ${key}`, "x-api-key": key, accept: "application/json", ...extra };
+}
+async function fail(r, label) {
+  throw new Error(`${label} failed (HTTP ${r.status}): ${(await r.text()).slice(0, 250)}`);
+}
+async function upload(file, title, filename) {
+  const stat = await fs.promises.stat(file);
+  const init = await fetch(`${base}/api/v1/upload/init`, {
+    method: "POST", headers: headers({ "content-type": "application/json" }),
+    body: JSON.stringify({ filename, title })
+  });
+  if (!init.ok) await fail(init, "VCDN init");
+  const data = await init.json();
+  const id = data.upload_id || data.uploadId || data.id;
+  if (!id || !/^[A-Za-z0-9_-]{4,128}$/.test(id)) throw new Error("VCDN returned an invalid upload ID.");
+  const chunk = await fetch(`${base}/api/v1/upload/${encodeURIComponent(id)}/chunk`, {
+    method: "POST", headers: headers({ "content-type": "application/octet-stream", "content-length": String(stat.size) }),
+    body: fs.createReadStream(file), duplex: "half"
+  });
+  if (!chunk.ok) await fail(chunk, "VCDN upload");
+  const done = await fetch(`${base}/api/v1/upload/complete`, {
+    method: "POST", headers: headers({ "content-type": "application/json" }),
+    body: JSON.stringify({ upload_id: id })
+  });
+  if (!done.ok) await fail(done, "VCDN complete");
+  const result = await done.json();
+  const videoId = result.id || result.video_id;
+  return result.playback_url || result.playback?.hls || (videoId ? `https://stream.vcdn.me/${videoId}/master.m3u8` : "");
+}
+async function yt(args, options = {}) {
+  const final = [...args];
+  if (cookies) final.push("--add-headers", `Cookie: ${cookies}`);
+  return run("yt-dlp", final, { maxBuffer: 16 * 1024 * 1024, timeout: options.timeout || 120000 });
+}
+async function main() {
+  if (!key || !botToken || !chatId) throw new Error("Missing Telegram or VCDN secrets.");
+  let config = {};
+  if (fs.existsSync(configPath)) config = JSON.parse(await fs.promises.readFile(configPath, "utf8"));
+  const url = playlistUrl || config.playlist_url;
+  if (!url) { console.log("No playlist configured; nothing to mirror."); return; }
+  const parsed = new URL(url);
+  if (!["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(parsed.hostname) ||
+      !parsed.searchParams.has("list")) throw new Error("Please provide a YouTube playlist URL containing a list= parameter.");
+  const info = await yt(["--flat-playlist", "--dump-single-json", "--skip-download", "--no-warnings", url]);
+  const playlist = JSON.parse(info.stdout);
+  const entries = (playlist.entries || []).filter(v => v && v.id).map((v, i) => ({
+    id: String(v.id), title: String(v.title || v.id), url: `https://www.youtube.com/watch?v=${v.id}`, position: i + 1
+  }));
+  if (!entries.length) throw new Error("No accessible videos were found in this playlist.");
+  let state = { playlist_id: playlist.id || parsed.searchParams.get("list"), title: playlist.title || "YouTube playlist", uploaded: {}, last_ids: [] };
+  if (fs.existsSync(statePath)) state = { ...state, ...JSON.parse(await fs.promises.readFile(statePath, "utf8")) };
+  const nowIds = entries.map(v => v.id);
+  const previous = new Set(state.last_ids || []);
+  const current = new Set(nowIds);
+  const removed = [...previous].filter(id => !current.has(id));
+  const fresh = entries.filter(v => !state.uploaded?.[v.id]).slice(0, maxNew);
+  await notify(`ReelRelay mirror check: ${state.title}\nPlaylist videos: ${entries.length}\nNew videos queued: ${fresh.length}\nRemoved since last check: ${removed.length}`);
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-mirror-"));
+  let succeeded = 0, failed = 0;
+  try {
+    for (const video of fresh) {
+      try {
+        await notify(`Mirroring ${video.position}/${entries.length}: ${video.title}`);
+        const output = path.join(dir, "%(id)s.%(ext)s");
+        await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720]/b",
+          "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
+        const files = (await fs.promises.readdir(dir)).filter(n => /\.(mp4|mkv|webm)$/i.test(n));
+        const file = files.find(n => n.startsWith(video.id));
+        if (!file) throw new Error("Downloaded media file not found.");
+        const playback = await upload(path.join(dir, file), video.title.slice(0, 240), file);
+        state.uploaded = state.uploaded || {};
+        state.uploaded[video.id] = { title: video.title, position: video.position, playback_url: playback, mirrored_at: new Date().toISOString() };
+        await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
+        succeeded++;
+        await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
+      } catch (e) {
+        failed++;
+        await notify(`Could not mirror "${video.title}": ${String(e.message || e).slice(0, 500)}`);
+      }
+    }
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+  state.last_ids = nowIds;
+  state.last_checked_at = new Date().toISOString();
+  state.playlist_title = playlist.title || state.title;
+  await fs.promises.mkdir("data", { recursive: true });
+  await fs.promises.writeFile(statePath, JSON.stringify(state, null, 2) + "\n");
+  await notify(`Mirror check finished. Uploaded: ${succeeded}; failed: ${failed}; pending new videos: ${Math.max(0, entries.filter(v => !state.uploaded?.[v.id]).length)}.`);
+}
+main().catch(async e => { console.error(e); await notify(`ReelRelay mirror failed: ${String(e.message || e).slice(0, 700)}`); process.exitCode = 1; });
