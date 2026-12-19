@@ -188,8 +188,19 @@ async function main() {
     const files = (await fs.promises.readdir(dir)).filter((name) => /\.(mp4|mkv|webm|m4a|mp3)$/i.test(name));
     if (!files.length) throw new Error("yt-dlp finished but no media file was found.");
     const filename = files[0];
-    const filePath = path.join(dir, filename);
+    const downloadedPath = path.join(dir, filename);
+    const extension = path.extname(filename).toLowerCase();
+    const safeTitle = title
+      .normalize("NFKC")
+      .replace(/[\\/:*?"<>|\\u0000-\\u001F]/g, " ")
+      .replace(/\\s+/g, " ")
+      .replace(/[. ]+$/g, "")
+      .trim()
+      .slice(0, 180) || String(metadata.id || "video");
+    const filePath = path.join(dir, safeTitle + extension);
+    if (downloadedPath !== filePath) await fs.promises.rename(downloadedPath, filePath);
 
+    console.log("Telegram upload filename:", path.basename(filePath));
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
     const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description: metadata.description, duration: metadata.duration, quality, audioLanguage, audioType, subtitles, source: url });
     let stream = null;
