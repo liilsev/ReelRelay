@@ -10,6 +10,7 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const vcdnBase = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
 const contentCategory = process.env.CONTENT_CATEGORY || "other";
+const mediaType = process.env.MEDIA_TYPE || "Other";
 const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
 const audioType = process.env.AUDIO_TYPE || "original";
 const subtitles = process.env.SUBTITLE_LANGUAGES || "none";
@@ -217,7 +218,7 @@ async function main() {
     console.log(`Selected range: ${maxHeight}p–${minHeight}p; detected output: ${actualQuality}`);
     console.log("Telegram upload filename:", path.basename(filePath));
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
-    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description: metadata.description, duration: metadata.duration, quality: actualQuality, audioLanguage, audioType, subtitles, source: url });
+    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description: metadata.description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, source: url });
     let stream = null;
     try {
       stream = await registerTelegramArchive(archive);
@@ -255,6 +256,7 @@ async function main() {
       telegram_message_id: archive.message_id,
       archive_url: archive.archive_url,
       telegram_document_id: archive.document_id,
+      media_type: mediaType,
       category: contentCategory,
       quality: actualQuality,
       audio_language: audioLanguage,
