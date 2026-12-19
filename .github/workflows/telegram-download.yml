@@ -1,26 +1,32 @@
-name: ReelRelay Telegram Download
+name: ReelRelay Media Download
 
 on:
   workflow_dispatch:
     inputs:
       url:
-        description: YouTube video URL
+        description: Direct video or supported media URL
         required: true
         type: string
       chat_id:
-        description: Telegram chat ID to notify
+        description: Telegram chat ID
         required: true
         type: string
-      quality:
-        description: Video quality
-        required: false
-        default: best
-        type: choice
-        options:
-          - 360p
-          - 480p
-          - 720p
-          - best
+      category:
+        description: Content category
+        required: true
+        type: string
+      audio_language:
+        description: Spoken audio language
+        required: true
+        type: string
+      audio_type:
+        description: Original or dubbed
+        required: true
+        type: string
+      subtitles:
+        description: Subtitle language selection
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -34,34 +40,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Deno for YouTube JavaScript challenges
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-
-      - name: Install media tools and yt-dlp challenge components
+      - name: Install media tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade 'yt-dlp[default]'
-          deno --version
-          yt-dlp --version
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Download and upload
         env:
-          YOUTUBE_URL: ${{ inputs.url }}
-          VIDEO_QUALITY: ${{ inputs.quality }}
+          MEDIA_URL: ${{ inputs.url }}
+          CONTENT_CATEGORY: ${{ inputs.category }}
+          AUDIO_LANGUAGE: ${{ inputs.audio_language }}
+          AUDIO_TYPE: ${{ inputs.audio_type }}
+          SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
           TELEGRAM_CHAT_ID: ${{ inputs.chat_id }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           VCDN_API_KEY: ${{ secrets.VCDN_API_KEY }}
           VCDN_BASE_URL: ${{ secrets.VCDN_BASE_URL }}
         run: node scripts/telegram-download.mjs
