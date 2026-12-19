@@ -51,7 +51,7 @@ function isYouTubeVideoUrl(raw: string): boolean {
   }
 }
 
-async function dispatchDownload(env: Env, url: string, chatId: number) {
+async function dispatchDownload(env: Env, url: string, chatId: number, quality: string) {
   const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/telegram-download.yml/dispatches`;
   const response = await fetch(endpoint, {
     method: "POST",
@@ -64,7 +64,7 @@ async function dispatchDownload(env: Env, url: string, chatId: number) {
     },
     body: JSON.stringify({
       ref: "main",
-      inputs: { url, chat_id: String(chatId), quality: "best" },
+      inputs: { url, chat_id: String(chatId), quality },
     }),
   });
   if (response.status !== 204) {
@@ -124,7 +124,7 @@ export default {
         await reply(
           env,
           message.chat.id,
-          "Welcome to ReelRelay!\n\n/download <YouTube video URL> — queue one video.\n/mirror <YouTube playlist URL> — start automatic playlist mirroring (checks every 6 hours).\n/status — show bot status.\n\nOnly mirror videos you own or are authorized to copy."
+          "Welcome to ReelRelay!\n\n/download <YouTube video URL> [quality] — queue one video.\nQualities: 360p, 480p, 720p, best (best is capped at 720p).\nExample: /download https://youtu.be/VIDEO_ID 480p\n/mirror <YouTube playlist URL> — start automatic playlist mirroring (checks every 6 hours, max 720p).\n/status — show bot status.\n\nOnly mirror videos you own or are authorized to copy."
         );
       } else if (text === "/status") {
         await reply(env, message.chat.id, "ReelRelay bot is online. GitHub Actions will process queued downloads.");
@@ -142,12 +142,17 @@ export default {
           await reply(env, message.chat.id, "Playlist mirror configured and queued. I'll check it automatically every 6 hours and upload new videos to VCDN.");
         }
       } else if (text.startsWith("/download ")) {
-        const url = text.slice("/download ".length).trim();
+        const parts = text.slice("/download ".length).trim().split(/\s+/);
+        const requestedQuality = parts.length > 1 ? parts[parts.length - 1].toLowerCase() : "best";
+        const quality = ["360p", "480p", "720p", "best"].includes(requestedQuality) ? requestedQuality : "best";
+        const url = parts.length > 1 && ["360p", "480p", "720p", "best"].includes(requestedQuality)
+          ? parts.slice(0, -1).join(" ")
+          : parts.join(" ");
         if (!isYouTubeVideoUrl(url)) {
-          await reply(env, message.chat.id, "Please send a supported YouTube video URL, for example:\n/download https://www.youtube.com/watch?v=VIDEO_ID");
+          await reply(env, message.chat.id, "Send a YouTube video URL, optionally followed by 360p, 480p, 720p, or best. Example:\n/download https://youtu.be/VIDEO_ID 720p");
         } else {
-          await dispatchDownload(env, url, message.chat.id);
-          await reply(env, message.chat.id, "Download job queued on GitHub Actions. I'll message you when the VCDN upload finishes.");
+          await dispatchDownload(env, url, message.chat.id, quality);
+          await reply(env, message.chat.id, `Download queued at ${quality}. Maximum resolution is 720p.`);
         }
       } else {
         await reply(env, message.chat.id, "Unknown command. Send /help to see available commands.");
