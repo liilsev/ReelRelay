@@ -177,10 +177,8 @@ async function main() {
     const metadata = JSON.parse(info.stdout);
     const title = String(metadata.title || "YouTube video").slice(0, 240);
     const outputTemplate = path.join(dir, "%(id)s.%(ext)s");
-    const maxHeight = quality === "480p" ? 480 : 720;
-    const format = quality === "best"
-      ? "bv*+ba/b"
-      : `bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]/b`;
+    const maxHeight = quality === "360p" ? 360 : quality === "480p" ? 480 : 720;
+    const format = `bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]`;
 
     const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
     const statusId = await telegram(`⏳ Starting download: ${title}\nPreparing YouTube stream…`);
