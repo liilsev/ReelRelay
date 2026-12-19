@@ -9,7 +9,10 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const key = process.env.VCDN_API_KEY;
 const base = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
-const cookieData = process.env.YOUTUBE_COOKIES?.trim();
+const contentCategory = process.env.CONTENT_CATEGORY || "other";
+const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
+const audioType = process.env.AUDIO_TYPE || "original";
+const subtitles = process.env.SUBTITLE_LANGUAGES || "none";
 const playlistUrl = process.env.PLAYLIST_URL;
 const statePath = "data/mirror-state.json";
 const configPath = "data/mirror-config.json";
@@ -128,15 +131,14 @@ async function main() {
   const url = playlistUrl || config.playlist_url;
   if (!url) { console.log("No playlist configured; nothing to mirror."); return; }
   const parsed = new URL(url);
-  if (!["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(parsed.hostname) ||
-      !parsed.searchParams.has("list")) throw new Error("Please provide a YouTube playlist URL containing a list= parameter.");
+  if (!["http:","https:"].includes(parsed.protocol)) throw new Error("Playlist URL must use HTTP or HTTPS.");
   const info = await yt(["--flat-playlist", "--dump-single-json", "--skip-download", "--ignore-no-formats-error", "--no-warnings", url]);
   const playlist = JSON.parse(info.stdout);
   const entries = (playlist.entries || []).filter(v => v && v.id).map((v, i) => ({
     id: String(v.id), title: String(v.title || v.id), description: String(v.description || ""), thumbnail: v.thumbnail || (Array.isArray(v.thumbnails) ? v.thumbnails.at(-1)?.url : null) || null, duration: Number.isFinite(v.duration) ? v.duration : null, channel: String(v.channel || v.uploader || ""), url: `https://www.youtube.com/watch?v=${v.id}`, position: i + 1
   }));
   if (!entries.length) throw new Error("No accessible videos were found in this playlist.");
-  let state = { playlist_id: playlist.id || parsed.searchParams.get("list"), title: playlist.title || "YouTube playlist", uploaded: {}, last_ids: [] };
+  let state = { playlist_id: playlist.id || parsed.pathname, title: playlist.title || "Media playlist", category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, uploaded: {}, last_ids: [] };
   if (fs.existsSync(statePath)) state = { ...state, ...JSON.parse(await fs.promises.readFile(statePath, "utf8")) };
   const nowIds = entries.map(v => v.id);
   const previous = new Set(state.last_ids || []);
@@ -172,7 +174,7 @@ async function main() {
   }
   state.last_ids = nowIds;
   state.last_checked_at = new Date().toISOString();
-  state.playlist_title = playlist.title || state.title;
+  state.playlist_title = playlist.title || state.title;\n  state.category = contentCategory; state.audio_language = audioLanguage; state.audio_type = audioType; state.subtitles = subtitles;
   await fs.promises.mkdir("data", { recursive: true });
   const catalogItems = entries.filter(video => state.uploaded?.[video.id]?.playback_url).map(video => {
     const saved = state.uploaded[video.id];
@@ -180,11 +182,11 @@ async function main() {
       id: video.id, title: video.title, description: video.description || saved.description || "",
       thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
       channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
-      playback_url: saved.playback_url, quality: saved.quality || "720p", mirrored_at: saved.mirrored_at || null
+      playback_url: saved.playback_url, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,\n      category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
     };
   });
   const catalog = {
-    schema_version: 1, generated_at: new Date().toISOString(), source: "ReelRelay",
+    schema_version: 1, generated_at: new Date().toISOString(), source: "ReelRelay", category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles,
     playlist: { id: state.playlist_id, title: playlist.title || state.title, source_url: url, total_entries: entries.length },
     total_videos: catalogItems.length, videos: catalogItems
   };
