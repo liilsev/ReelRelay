@@ -34,3 +34,5 @@ jobs:
           echo "Webhook registration successful."
           echo "Final webhook status:"
           curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo" | jq '{ok, result: {url: .result.url, pending_update_count: .result.pending_update_count, last_error_date: .result.last_error_date, last_error_message: .result.last_error_message}}'
+
+# Trigger webhook registration from repository update.
