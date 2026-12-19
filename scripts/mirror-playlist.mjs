@@ -43,9 +43,12 @@ async function upload(file, title, filename) {
   const uploadId = init.upload_id || init.uploadId || init.id;
   if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  const chunkSize = 8 * 1024 * 1024;
+  // Larger bounded requests reduce per-request overhead while staying below
+  // the one-shot request size that previously triggered HTTP 413.
+  const chunkSize = 32 * 1024 * 1024;
   const handle = await fs.promises.open(file, "r");
   let sent = 0;
+  let lastProgressAt = 0;
   try {
     while (sent < stat.size) {
       const length = Math.min(chunkSize, stat.size - sent);
@@ -59,7 +62,12 @@ async function upload(file, title, filename) {
       });
       if (!response.ok) await fail(response, `VCDN upload chunk at byte ${sent}`);
       sent += bytesRead;
-      await notify(`VCDN upload progress: ${Math.floor(sent / stat.size * 100)}% (${(sent / 1048576).toFixed(1)} / ${(stat.size / 1048576).toFixed(1)} MB) — ${title}`);
+      const now = Date.now();
+      // Don't serialize every chunk behind a Telegram notification request.
+      if (now - lastProgressAt >= 5000 || sent === stat.size) {
+        lastProgressAt = now;
+        await notify(`VCDN upload progress: ${Math.floor(sent / stat.size * 100)}% (${(sent / 1048576).toFixed(1)} / ${(stat.size / 1048576).toFixed(1)} MB) — ${title}`);
+      }
     }
   } finally {
     await handle.close();
