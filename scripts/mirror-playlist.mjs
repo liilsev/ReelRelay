@@ -120,7 +120,21 @@ async function main() {
   state.last_checked_at = new Date().toISOString();
   state.playlist_title = playlist.title || state.title;
   await fs.promises.mkdir("data", { recursive: true });
-  await fs.promises.writeFile(statePath, JSON.stringify(state, null, 2) + "\n");
-  await notify(`Mirror check finished. Uploaded: ${succeeded}; failed: ${failed}; pending new videos: ${Math.max(0, entries.filter(v => !state.uploaded?.[v.id]).length)}.`);
+  const catalogItems = entries.filter(video => state.uploaded?.[video.id]?.playback_url).map(video => {
+    const saved = state.uploaded[video.id];
+    return {
+      id: video.id, title: video.title, description: video.description || saved.description || "",
+      thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
+      channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
+      playback_url: saved.playback_url, quality: saved.quality || "720p", mirrored_at: saved.mirrored_at || null
+    };
+  });
+  const catalog = {
+    schema_version: 1, generated_at: new Date().toISOString(), source: "ReelRelay",
+    playlist: { id: state.playlist_id, title: playlist.title || state.title, source_url: url, total_entries: entries.length },
+    total_videos: catalogItems.length, videos: catalogItems
+  };
+  await fs.promises.writeFile("data/catalog.json", JSON.stringify(catalog, null, 2) + "\n");
+  await notify(`Mirror check finished; app catalog updated with ${catalogItems.length} available videos.`); Uploaded: ${succeeded}; failed: ${failed}; pending new videos: ${Math.max(0, entries.filter(v => !state.uploaded?.[v.id]).length)}.`);
 }
 main().catch(async e => { console.error(e); await notify(`ReelRelay mirror failed: ${String(e.message || e).slice(0, 700)}`); process.exitCode = 1; });
