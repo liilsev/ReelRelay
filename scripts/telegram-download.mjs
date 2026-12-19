@@ -130,7 +130,24 @@ async function main() {
 
     const args = [...common, "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
     await telegram(`Starting download: ${title}`);
-    await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000 });
+    try {
+      await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000 });
+    } catch (downloadError) {
+      let diagnostic = "";
+      try {
+        const formats = await runYtDlp(
+          [...common, "--list-formats", url],
+          { maxBuffer: 2 * 1024 * 1024, timeout: 120000 }
+        );
+        diagnostic = formats.stdout || formats.stderr || "";
+      } catch (formatError) {
+        diagnostic = [formatError.stdout || "", formatError.stderr || "", formatError.message || ""]
+          .filter(Boolean).join("\n");
+      }
+      const detail = diagnostic.trim().split("\n").slice(-18).join("\n");
+      const original = downloadError instanceof Error ? downloadError.message : String(downloadError);
+      throw new Error(`${original}${detail ? `\n\nYouTube format diagnostic:\n${detail}` : "\nFormat diagnostic returned no details."}`);
+    }
 
     const files = (await fs.promises.readdir(dir)).filter((name) => /\.(mp4|mkv|webm|m4a|mp3)$/i.test(name));
     if (!files.length) throw new Error("yt-dlp finished but no media file was found.");
