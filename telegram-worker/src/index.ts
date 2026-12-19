@@ -56,7 +56,7 @@ async function dispatchDownload(env: Env, url: string, chatId: number, quality: 
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
-      accept: "application/vnd.github+json",
+      accept: "application/vnd.github.raw",
       authorization: `Bearer ${env.GITHUB_TOKEN}`,
       "content-type": "application/json",
       "x-github-api-version": "2022-11-28",
@@ -102,11 +102,8 @@ export default {
       const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/catalog.json?ref=main`;
       const result = await fetch(endpoint, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${env.GITHUB_TOKEN}`, "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Catalog" } });
       if (!result.ok) return new Response(JSON.stringify({ error: "catalog_unavailable", status: result.status }), { status: result.status, headers: cors });
-      const file = await result.json() as { content?: string; encoding?: string };
-      if (!file.content || file.encoding !== "base64") return new Response(JSON.stringify({ error: "catalog_invalid" }), { status: 502, headers: cors });
-      const binary = atob(file.content.replace(/\s/g, ""));
-      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
-      const body = new TextDecoder().decode(bytes);
+      const body = await result.text();
+      try { JSON.parse(body); } catch { return new Response(JSON.stringify({ error: "catalog_invalid" }), { status: 502, headers: cors }); }
       return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { ...cors, etag: result.headers.get("etag") || "" } });
     }
     if (request.method !== "POST") {
