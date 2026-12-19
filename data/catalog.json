@@ -34,9 +34,9 @@
       "stream_hash": null,
       "archive_provider": "telegram",
       "telegram_channel_id": "-1005901890601",
-      "telegram_message_id": 107,
-      "archive_url": "https://t.me/c/5901890601/107",
-      "telegram_document_id": "5852905341901087439",
+      "telegram_message_id": 134,
+      "archive_url": "https://t.me/c/5901890601/134",
+      "telegram_document_id": "5852905341901087463",
       "media_type": "Music Video",
       "category": "Musical",
       "quality": "1080p",
@@ -44,9 +44,9 @@
       "audio_type": "original",
       "subtitles": "none",
       "source": "direct_url",
-      "added_at": "2026-12-19T21:04:18.455Z"
+      "added_at": "2026-12-19T21:23:15.194Z"
     }
   ],
   "total_videos": 2,
-  "generated_at": "2026-12-19T21:04:18.455Z"
+  "generated_at": "2026-12-19T21:23:15.194Z"
 }
