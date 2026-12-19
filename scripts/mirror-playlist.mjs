@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { promisify } from "node:util";\nimport { uploadToTelegramStorage } from "./telegram-storage.mjs";
 
 const run = promisify(execFile);
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -149,9 +149,9 @@ async function main() {
         const files = (await fs.promises.readdir(dir)).filter(n => /\.(mp4|mkv|webm)$/i.test(n));
         const file = files.find(n => n.startsWith(video.id));
         if (!file) throw new Error("Downloaded media file not found.");
-        const playback = await upload(path.join(dir, file), video.title.slice(0, 240), file);
+        const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);\n        const playback = await upload(path.join(dir, file), video.title.slice(0, 240), file);
         state.uploaded = state.uploaded || {};
-        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, quality: "720p", mirrored_at: new Date().toISOString() };
+        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
         await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
         succeeded++;
         await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
@@ -174,7 +174,7 @@ async function main() {
       id: video.id, title: video.title, description: video.description || saved.description || "",
       thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
       channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
-      playback_url: saved.playback_url, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
+      playback_url: saved.playback_url, archive_provider: saved.archive_provider || "telegram", telegram_channel_id: saved.telegram_channel_id, telegram_message_id: saved.telegram_message_id, archive_url: saved.archive_url, telegram_document_id: saved.telegram_document_id, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
       category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
     };
   });
