@@ -28,7 +28,7 @@ jobs:
           RESPONSE=$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
             --data-urlencode "url=${URL}" \
             --data-urlencode "secret_token=${WEBHOOK_SECRET}" \
-            --data-urlencode 'allowed_updates=["message"]')
+            --data-urlencode 'allowed_updates=["message","callback_query"]')
           echo "$RESPONSE" | jq '{ok, description, result}'
           echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
           echo "Webhook registration successful."
