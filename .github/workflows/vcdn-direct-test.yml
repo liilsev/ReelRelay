@@ -1,10 +1,10 @@
-name: VCDN Direct Upload Speed Test
+name: VCDN API Upload Test
 
 on:
   workflow_dispatch:
     inputs:
       url:
-        description: YouTube video URL to download and test-upload (use a short test video first)
+        description: YouTube video URL to download and test-upload (start with a short video)
         required: true
         type: string
       title:
@@ -16,11 +16,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: vcdn-direct-test-${{ github.run_id }}
+  group: vcdn-api-test-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  direct-upload-test:
+  vcdn-api-test:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -35,61 +35,97 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Download and test VCDN direct multipart upload
+      - name: Download a short test video
         env:
           MEDIA_URL: ${{ inputs.url }}
-          VIDEO_TITLE: ${{ inputs.title }}
-          VCDN_API_KEY: ${{ secrets.VCDN_API_KEY }}
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
         run: |
           set -euo pipefail
-          test -n "$VCDN_API_KEY" || { echo "::error::VCDN_API_KEY secret is missing"; exit 1; }
-          mkdir -p "$RUNNER_TEMP/vcdn-direct-test"
+          mkdir -p "$RUNNER_TEMP/vcdn-api-test"
           COOKIE_ARGS=()
           if [[ -n "$YOUTUBE_COOKIES" ]]; then
-            printf '%s\n' "$YOUTUBE_COOKIES" > "$RUNNER_TEMP/vcdn-direct-test/cookies.txt"
-            chmod 600 "$RUNNER_TEMP/vcdn-direct-test/cookies.txt"
-            COOKIE_ARGS=(--cookies "$RUNNER_TEMP/vcdn-direct-test/cookies.txt")
+            printf '%s\n' "$YOUTUBE_COOKIES" > "$RUNNER_TEMP/vcdn-api-test/cookies.txt"
+            chmod 600 "$RUNNER_TEMP/vcdn-api-test/cookies.txt"
+            COOKIE_ARGS=(--cookies "$RUNNER_TEMP/vcdn-api-test/cookies.txt")
           fi
-          yt-dlp --no-playlist --js-runtimes deno "${COOKIE_ARGS[@]}" -f 'bv*[height<=720]+ba/b[height<=720]' --merge-output-format mp4 -o "$RUNNER_TEMP/vcdn-direct-test/video.%(ext)s" "$MEDIA_URL"
-          FILE="$(find "$RUNNER_TEMP/vcdn-direct-test" -maxdepth 1 -type f ! -name cookies.txt | head -n 1)"
+          yt-dlp --no-playlist --js-runtimes deno "${COOKIE_ARGS[@]}" -f 'bv*[height<=480]+ba/b[height<=480]' --merge-output-format mp4 -o "$RUNNER_TEMP/vcdn-api-test/video.%(ext)s" "$MEDIA_URL"
+          FILE="$(find "$RUNNER_TEMP/vcdn-api-test" -maxdepth 1 -type f ! -name cookies.txt | head -n 1)"
           test -n "$FILE"
-          echo "Downloaded file: $(basename "$FILE")"
-          echo "File size: $(du -h "$FILE" | cut -f1)"
-          export UPLOAD_FILE="$FILE"
+          echo "UPLOAD_FILE=$FILE" >> "$GITHUB_ENV"
+          echo "Downloaded: $(basename "$FILE")"
+          echo "Size: $(du -h "$FILE" | cut -f1)"
+      - name: Test documented VCDN upload API
+        env:
+          VCDN_API_KEY: ${{ secrets.VCDN_API_KEY }}
+          VIDEO_TITLE: ${{ inputs.title }}
+          UPLOAD_FILE: ${{ env.UPLOAD_FILE }}
+          VCDN_BASE_URL: https://cdn.vcdn.me
+        run: |
+          set -euo pipefail
+          test -n "$VCDN_API_KEY" || { echo "::error::VCDN_API_KEY secret is missing"; exit 1; }
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           import path from "node:path";
           const file = process.env.UPLOAD_FILE;
           const key = process.env.VCDN_API_KEY;
+          const base = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
           const title = process.env.VIDEO_TITLE || path.basename(file);
           const stat = await fs.promises.stat(file);
-          const blob = await fs.openAsBlob(file, { type: "video/mp4" });
-          const form = new FormData();
-          form.append("file", blob, path.basename(file));
-          form.append("title", title);
-          const started = Date.now();
-          console.log("Testing POST https://api.vcdn.me/videos");
-          console.log(`Uploading ${(stat.size / 1024 / 1024).toFixed(1)} MiB via multipart/form-data…`);
-          const response = await fetch("https://api.vcdn.me/videos", {
+          const headers = extra => ({
+            Authorization: `Bearer ${key}`,
+            "X-API-Key": key,
+            Accept: "application/json",
+            ...extra
+          });
+          async function readResponse(response, label) {
+            const raw = await response.text();
+            let data;
+            try { data = JSON.parse(raw); } catch { data = { raw: raw.slice(0, 1600) }; }
+            console.log(label + " HTTP " + response.status + ":", JSON.stringify(data, null, 2).slice(0, 3000));
+            if (!response.ok) throw new Error(label + " failed with HTTP " + response.status);
+            return data;
+          }
+
+          console.log("1/3 Initialize upload");
+          const initResponse = await fetch(base + "/api/v1/upload/init", {
             method: "POST",
-            headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-            body: form,
+            headers: headers({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ filename: path.basename(file), title })
+          });
+          const init = await readResponse(initResponse, "Initialize");
+          const uploadId = init.upload_id || init.uploadId || init.id;
+          if (!uploadId) throw new Error("VCDN did not return upload_id.");
+
+          console.log("2/3 Upload binary file");
+          console.log("File size: " + (stat.size / 1048576).toFixed(1) + " MiB");
+          const started = Date.now();
+          const uploadResponse = await fetch(base + "/api/v1/upload/" + encodeURIComponent(uploadId) + "/chunk", {
+            method: "POST",
+            headers: headers({
+              "Content-Type": "application/octet-stream",
+              "Content-Length": String(stat.size)
+            }),
+            body: fs.createReadStream(file),
+            duplex: "half",
             signal: AbortSignal.timeout(40 * 60 * 1000)
           });
-          const raw = await response.text();
-          let data;
-          try { data = JSON.parse(raw); } catch { data = { response: raw.slice(0, 1200) }; }
-          const seconds = (Date.now() - started) / 1000;
-          const mbps = stat.size * 8 / seconds / 1_000_000;
-          console.log(`HTTP status: ${response.status}`);
-          console.log(`Elapsed: ${seconds.toFixed(1)} seconds`);
-          console.log(`Average upload throughput: ${mbps.toFixed(2)} Mbps`);
-          console.log("Response:", JSON.stringify(data, null, 2).slice(0, 3000));
-          if (!response.ok) process.exit(1);
-          if (!data.id && !data.video?.id) {
-            console.error("Upload returned success but no video ID was found; do not switch production uploader yet.");
-            process.exit(2);
-          }
-          console.log("DIRECT_UPLOAD_TEST_RESULT=SUCCESS");
+          await readResponse(uploadResponse, "Binary upload");
+          console.log("Upload time: " + ((Date.now() - started) / 1000).toFixed(1) + " seconds");
+
+          console.log("3/3 Complete upload");
+          const completeResponse = await fetch(base + "/api/v1/upload/complete", {
+            method: "POST",
+            headers: headers({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ upload_id: uploadId }),
+            signal: AbortSignal.timeout(180000)
+          });
+          const complete = await readResponse(completeResponse, "Complete");
+          const video = complete.data?.video || complete.data || complete.video || complete;
+          const id = video.id || video.video_id || complete.id || complete.video_id;
+          const playback = video.playback_url || video.playback?.hls || complete.playback_url ||
+            (id ? "https://stream.vcdn.me/" + id + "/master.m3u8" : null);
+          if (!id && !playback) throw new Error("Upload completed but no video ID/playback URL was returned.");
+          console.log("VCDN_VIDEO_ID=" + (id || "unknown"));
+          console.log("VCDN_PLAYBACK_URL=" + (playback || "not returned"));
+          console.log("VCDN_API_TEST_RESULT=SUCCESS");
           NODE
