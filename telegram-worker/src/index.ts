@@ -44,6 +44,18 @@ function keyboard(rows: {text:string;data:string}[][]) {
 async function answerCallback(env: Env, id: string) {
   await telegramCall(env, "answerCallbackQuery", { callback_query_id: id });
 }
+async function cancelWorkflow(env: Env, workflow: string, since: number) {
+  const headers = { accept: "application/vnd.github+json", authorization: "Bearer " + env.GITHUB_TOKEN, "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Telegram-Bot" };
+  const base = "https://api.github.com/repos/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO;
+  const list = await fetch(base + "/actions/runs?status=in_progress&per_page=20", { headers });
+  if (!list.ok) throw new Error("Could not find active jobs (GitHub HTTP " + list.status + "). Check GITHUB_TOKEN Actions read/write access.");
+  const data: any = await list.json();
+  const run = (data.workflow_runs || []).filter((item: any) => item.path === ".github/workflows/" + workflow && ["in_progress", "queued"].includes(item.status) && Math.floor(Date.parse(item.created_at) / 1000) >= since - 5).sort((a: any, b: any) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  if (!run) return false;
+  const response = await fetch(base + "/actions/runs/" + run.id + "/cancel", { method: "POST", headers });
+  if (response.status !== 202 && response.status !== 409) throw new Error("GitHub could not cancel the job (HTTP " + response.status + "). Check GITHUB_TOKEN Actions write permission.");
+  return response.status === 202;
+}
 async function dispatch(env: Env, workflow: string, inputs: Record<string,string>) {
   const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/${workflow}/dispatches`;
   const response = await fetch(endpoint, {
@@ -138,6 +150,18 @@ export default {
         const p=(cb.data||"").split("|");
         const chatId=cb.message.chat.id;
         if (p[0]!=="rr") return new Response("OK");
+        if (p[1]==="cancel") {
+          const workflow = p[2];
+          const since = Number(p[3]);
+          if (!["telegram-download.yml", "telegram-mirror.yml"].includes(workflow) || !Number.isFinite(since) || since <= 0) {
+            await reply(env, chatId, "This cancel button is invalid or expired.");
+            return new Response("OK");
+          }
+          const cancelled = await cancelWorkflow(env, workflow, since);
+          await telegramCall(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } });
+          await reply(env, chatId, cancelled ? "🛑 Cancellation requested. GitHub is stopping the job now." : "That job is already finished or is not active.");
+          return new Response("OK");
+        }
         if (p[1]==="kind") await askCategory(env,chatId,{kind:p[2] as Draft["kind"],category:"",language:"",audio:"",subtitles:""});
         else if (p[1]==="cat") await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:"",audio:"",subtitles:""});
         else if (p[1]==="lang") await askAudioType(env,chatId,{kind:p[2] as Draft["kind"],category:p[3],language:p[4],audio:"",subtitles:""});
@@ -158,9 +182,11 @@ export default {
         const mediaUrl=safeMediaUrl(text);
         if (!mediaUrl) { await reply(env,message.chat.id,"Please reply with a valid http:// or https:// media URL."); return new Response("OK"); }
         const inputs={url:mediaUrl,chat_id:String(message.chat.id),category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
-        if (draft.kind==="video") await dispatch(env,"telegram-download.yml",inputs);
-        else await dispatch(env,"telegram-mirror.yml",{playlist_url:mediaUrl,chat_id:String(message.chat.id),category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles});
-        await reply(env,message.chat.id,`Queued!\nType: ${draft.kind}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`);
+        const workflow = draft.kind==="video" ? "telegram-download.yml" : "telegram-mirror.yml";
+        await dispatch(env,workflow,draft.kind==="video" ? inputs : {playlist_url:mediaUrl,chat_id:String(message.chat.id),category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles});
+        const queuedAt = Math.floor(Date.now() / 1000);
+        await reply(env,message.chat.id,`Queued!\nType: ${draft.kind}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`,
+          { reply_markup: keyboard([[{text:"🛑 Cancel this job",data:`rr|cancel|${workflow}|${queuedAt}`} ]]) });
       } else if (text==="/start" || text==="/help" || text==="/add") {
         await reply(env,message.chat.id,"🎬 ReelRelay\n\nChoose what you want to add:",{reply_markup:keyboard([[{text:"🎞️ Single video",data:"rr|kind|video"},{text:"📚 Video playlist",data:"rr|kind|playlist"}]])});
       } else if (text==="/status") await reply(env,message.chat.id,"ReelRelay is online. Send /add to add content.");
