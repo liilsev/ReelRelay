@@ -106,8 +106,12 @@ func New() (*App, error) {
 
 	sh, _ := shortener.New(cfg.ShortenerAPIKey, cfg.ShortenerSite, logger)
 
-	b := bot.New(cfg, p, st, ingester, sh, limiter, logger)
-	if err := b.Start(ctx); err != nil {
+	var b *bot.Bot
+	if !cfg.DisableBot {
+		b = bot.New(cfg, p, st, ingester, sh, limiter, logger)
+	}
+	if b != nil {
+		if err := b.Start(ctx); err != nil {
 		// RA-A-009: stop background sweeps BEFORE the pool so they
 		// don't race against pool teardown.
 		stopDedupCleanup()
@@ -116,7 +120,8 @@ func New() (*App, error) {
 		p.Stop(context.Background())
 		touchBuffer.Stop() // drain flush goroutine before mongo disconnect
 		_ = st.Close(ctx)
-		return nil, fmt.Errorf("starting bot: %w", err)
+			return nil, fmt.Errorf("starting bot: %w", err)
+		}
 	}
 
 	httpServer, err := tghttp.New(cfg, p, st, ingester, logger)
@@ -126,7 +131,7 @@ func New() (*App, error) {
 		// don't race against pool teardown.
 		stopDedupCleanup()
 		stopSweep()
-		b.Stop()
+		if b != nil { b.Stop() }
 		p.Stop(context.Background())
 		touchBuffer.Stop() // drain flush goroutine before mongo disconnect
 		_ = st.Close(ctx)
@@ -149,17 +154,19 @@ func New() (*App, error) {
 
 	// On startup, check for a pending restart marker. Track with a cancellable
 	// context + WaitGroup so shutdown can cancel and wait (A-001).
-	a.restartCtx, a.restartCancel = context.WithCancel(context.Background())
-	a.restartWg.Add(1)
-	go func() {
-		defer a.restartWg.Done()
-		defer func() {
-			if r := recover(); r != nil {
-				logger.Warn("panic in EditRestartMarkerIfPending", "panic", r)
-			}
+	if b != nil {
+		a.restartCtx, a.restartCancel = context.WithCancel(context.Background())
+		a.restartWg.Add(1)
+		go func() {
+			defer a.restartWg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					logger.Warn("panic in EditRestartMarkerIfPending", "panic", r)
+				}
+			}()
+			_ = b.EditRestartMarkerIfPending(a.restartCtx)
 		}()
-		_ = b.EditRestartMarkerIfPending(a.restartCtx)
-	}()
+	}
 
 	return a, nil
 }
@@ -198,8 +205,10 @@ func (a *App) Run() error {
 	// Graceful shutdown: cancel restart goroutine, drain HTTP, stop bot/pool,
 	// close DB. Aggregate errors so a failed shutdown is visible to the
 	// supervisor (A-010).
-	a.restartCancel()
-	a.restartWg.Wait()
+	if a.restartCancel != nil {
+		a.restartCancel()
+		a.restartWg.Wait()
+	}
 
 	// Graceful-shutdown timeout mirrors the startup timeout (30s) — enough
 	// to drain in-flight HTTP handlers, stop the bot/pool, and close Mongo
@@ -223,12 +232,14 @@ func (a *App) Run() error {
 	// RA-A-003: Bot.Stop waits unboundedly on in-flight handlers. Wrap it
 	// in a goroutine and bound it by shutdownCtx so a stuck handler can't
 	// hang the whole shutdown past the operator's deadline.
-	botDone := make(chan struct{})
-	go func() { a.Bot.Stop(); close(botDone) }()
-	select {
-	case <-botDone:
-	case <-shutdownCtx.Done():
-		a.Log.Warn("bot stop timed out; some handlers may still be running")
+	if a.Bot != nil {
+		botDone := make(chan struct{})
+		go func() { a.Bot.Stop(); close(botDone) }()
+		select {
+		case <-botDone:
+		case <-shutdownCtx.Done():
+			a.Log.Warn("bot stop timed out; some handlers may still be running")
+		}
 	}
 	a.Pool.Stop(shutdownCtx)
 	// Stop the touch buffer BEFORE closing the store so the final BulkWrite
