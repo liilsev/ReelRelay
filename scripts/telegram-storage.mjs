@@ -16,6 +16,8 @@ function formatDuration(value) {
 
 function buildInfoCaption(title, metadata = {}) {
   const lines = [title];
+  if (metadata.year) lines.push("Year: " + metadata.year);
+  if (metadata.category) lines.push("Category: " + metadata.category);
   if (metadata.duration != null && formatDuration(metadata.duration)) lines.push("Duration: " + formatDuration(metadata.duration));
   if (metadata.quality) lines.push("Quality: " + metadata.quality);
   if (metadata.audioLanguage) lines.push("Audio: " + metadata.audioLanguage);
@@ -51,7 +53,27 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
     }
     if (!entity) throw new Error("The archive channel was not found in this Telegram account's recent dialogs. Open the private channel in Telegram using the same account as the session, then retry.");
 
-    let thumbnailMessage = null;
+    // Publish the actual video first. Its message ID remains the canonical
+    // archive/streaming ID used by ReelRelay's registration gateway.
+    const message = await client.sendFile(entity, {
+      file: filePath,
+      caption: [title, caption].filter(Boolean).join("\n").slice(0, 1024),
+      forceDocument: true,
+      workers: Math.max(1, Math.min(8, Number(process.env.TELEGRAM_UPLOAD_WORKERS || 4))),
+      progressCallback: (sent, total) => {
+        if (total > 0 && (sent >= total || Math.floor(sent / total * 10) !== Math.floor((sent - 1) / total * 10))) {
+          console.log("Telegram archive upload: " + Math.floor(sent / total * 100) + "%");
+        }
+      },
+    });
+
+    // Post metadata as a direct reply to the video, optionally with its poster.
+    // If poster retrieval/upload fails, keep the metadata by posting plain text.
+    const infoCaption = buildInfoCaption(title, {
+      ...metadata,
+      source: metadata.source || caption.replace(/^Source:\s*/i, ""),
+    });
+    let metadataMessage = null;
     if (metadata.thumbnail) {
       try {
         const response = await fetch(metadata.thumbnail, { signal: AbortSignal.timeout(20000) });
@@ -63,33 +85,29 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
         const ext = contentType.includes("png") ? ".png" : contentType.includes("webp") ? ".webp" : ".jpg";
         const thumbnailPath = path.join(thumbnailDir, "thumbnail" + ext);
         await fs.promises.writeFile(thumbnailPath, bytes);
-        thumbnailMessage = await client.sendFile(entity, {
+        metadataMessage = await client.sendFile(entity, {
           file: thumbnailPath,
-          caption: buildInfoCaption(title, { ...metadata, source: metadata.source || caption.replace(/^Source:\s*/i, "") }),
+          caption: infoCaption,
           forceDocument: false,
+          replyTo: message.id,
           workers: 2,
         });
       } catch (error) {
-        console.warn("Thumbnail/info post failed; continuing with video upload:", error?.message || error);
+        console.warn("Poster reply failed; falling back to a text metadata reply:", error?.message || error);
       }
     }
+    if (!metadataMessage) {
+      metadataMessage = await client.sendMessage(entity, {
+        message: infoCaption,
+        replyTo: message.id,
+        linkPreview: false,
+      });
+    }
 
-    const message = await client.sendFile(entity, {
-      file: filePath,
-      caption: [title, caption].filter(Boolean).join("\n").slice(0, 1024),
-      forceDocument: true,
-      replyTo: thumbnailMessage?.id,
-      workers: Math.max(1, Math.min(8, Number(process.env.TELEGRAM_UPLOAD_WORKERS || 4))),
-      progressCallback: (sent, total) => {
-        if (total > 0 && (sent >= total || Math.floor(sent / total * 10) !== Math.floor((sent - 1) / total * 10))) {
-          console.log("Telegram archive upload: " + Math.floor(sent / total * 100) + "%");
-        }
-      },
-    });
     return {
       channel_id: String(channelId),
       message_id: Number(message.id),
-      thumbnail_message_id: thumbnailMessage ? Number(thumbnailMessage.id) : null,
+      metadata_message_id: metadataMessage ? Number(metadataMessage.id) : null,
       archive_url: "https://t.me/c/" + String(channelId).replace(/^-100/, "") + "/" + message.id,
       document_id: message.media?.document?.id?.toString?.() || null,
     };

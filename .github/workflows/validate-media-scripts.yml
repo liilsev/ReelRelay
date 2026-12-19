@@ -26,3 +26,4 @@ jobs:
         run: |
           node --check scripts/telegram-download.mjs
           node --check scripts/mirror-playlist.mjs
+          node --check scripts/telegram-storage.mjs
