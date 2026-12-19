@@ -255,11 +255,16 @@ async function main() {
     const filename = files[0];
     const filePath = path.join(dir, filename);
 
-    await editTelegram(statusId, `✅ Download complete: ${title}\n☁️ Uploading to VCDN…`);
-    const result = await uploadToVcdn(filePath, title, filename, (sent, total, stage = "Preparing…", speed = "—", eta = null, chunk = 0, chunks = 0, elapsed = 0) => editTelegram(statusId, `☁️ VCDN upload: ${title}\n${stage}\nProgress: ${Math.min(100, Math.floor(sent / total * 100))}%\nTransferred: ${(sent / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB\nSpeed: ${speed}\n${chunk ? `Chunk: ${chunk}/${chunks}\n` : ""}Elapsed: ${Math.floor(elapsed / 60)}m ${Math.floor(elapsed % 60)}s\nETA: ${eta == null ? "calculating…" : `${Math.floor(eta / 60)}m ${eta % 60}s`}`));
-    const lines = [`Uploaded to VCDN: ${title}`];
+    await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
+    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`);
+    let result = { id: null, playback: null, embed: null };
+    try {
+      result = await uploadToVcdn(filePath, title, filename);
+    } catch (error) {
+      console.warn("Telegram archive saved; VCDN playback upload failed:", error.message);
+    }
+    const lines = [`Telegram archive saved: ${title}`, archive.archive_url];
     if (result.playback) lines.push(`Playback: ${result.playback}`);
-    if (result.embed) lines.push(`Embed: ${result.embed}`);
     await editTelegram(statusId, lines.join("\n"));
 
     const catalogPath = "data/catalog.json";
