@@ -48,45 +48,31 @@ async function upload(file, title, filename) {
   const uploadId = init.upload_id || init.uploadId || init.id;
   if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  // Use one binary request as shown in VCDN's published API example.
-  // The public docs do not define chunk offsets or part-number headers.
+  // Send bounded sequential requests to avoid Cloudflare's per-request body limit.
+  const chunkSize = 16 * 1024 * 1024;
+  let uploaded = 0;
+  let part = 0;
   await notify("Uploading video to VCDN: " + title);
-  const uploadResponse = await fetch(
-    `${base}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
-    {
-      method: "POST",
-      headers: headers({
-        "content-type": "application/octet-stream",
-        "content-length": String(stat.size),
-      }),
-      body: fs.createReadStream(file),
-      duplex: "half",
-      signal: AbortSignal.timeout(30 * 60 * 1000),
-    }
-  );
-  if (uploadResponse.status === 413) {
-    const form = new FormData();
-    form.append("file", new Blob([await fs.promises.readFile(file)], { type: "video/mp4" }), filename);
-    form.append("title", title || filename);
-    const alternate = await fetch("https://api.vcdn.me/videos", {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, accept: "application/json" },
-      body: form,
-      signal: AbortSignal.timeout(30 * 60 * 1000),
-    });
-    if (!alternate.ok) await fail(alternate, "VCDN multipart fallback");
-    const altText = await alternate.text();
-    let alt;
-    try { alt = JSON.parse(altText); }
-    catch { throw new Error("VCDN multipart fallback returned non-JSON response: " + altText.slice(0, 500)); }
-    const altVideo = alt?.data?.video || alt?.data || alt?.video || alt;
-    const altId = altVideo.id || altVideo.video_id || alt.id || alt.video_id || null;
-    const altPlayback = altVideo.playback_url || altVideo.playback?.hls || alt.playback_url ||
-      (altId ? `https://stream.vcdn.me/${altId}/master.m3u8` : null);
-    if (!altPlayback) throw new Error("VCDN multipart fallback returned no playback URL: " + JSON.stringify(alt).slice(0, 600));
-    return altPlayback;
+  while (uploaded < stat.size) {
+    const length = Math.min(chunkSize, stat.size - uploaded);
+    const end = uploaded + length - 1;
+    part += 1;
+    const response = await fetch(
+      `${base}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
+      {
+        method: "POST",
+        headers: headers({
+          "content-type": "application/octet-stream",
+          "content-length": String(length),
+        }),
+        body: fs.createReadStream(file, { start: uploaded, end }),
+        duplex: "half",
+        signal: AbortSignal.timeout(10 * 60 * 1000),
+      }
+    );
+    if (!response.ok) await fail(response, `VCDN upload chunk ${part}`);
+    uploaded += length;
   }
-  if (!uploadResponse.ok) await fail(uploadResponse, "VCDN video upload");
 
   const completeResponse = await fetch(`${base}/api/v1/upload/complete`, {
     method: "POST",
