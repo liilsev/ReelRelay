@@ -198,14 +198,14 @@ export default {
         await reply(env,message.chat.id,`Queued!\nType: ${draft.kind}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`,
           { reply_markup: keyboard([[{text:"🛑 Cancel this job",data:`rr|cancel|${workflow}|${queuedAt}`} ]]) });
       } else if (["/start","/help","❔ Help"].includes(text)) {
-        await reply(env,message.chat.id,"🎬 ReelRelay\\n\\nUse the menu below to add content, check the bot, or open your catalog.",{reply_markup:mainMenu()});
+        await reply(env,message.chat.id,"🎬 ReelRelay\n\nUse the menu below to add content, check the bot, or open your catalog.",{reply_markup:mainMenu()});
       } else if (["/add","➕ Add content"].includes(text)) {
         await reply(env,message.chat.id,"Choose what you want to add:",{reply_markup:keyboard([[{text:"🎞️ Single video",data:"rr|kind|video"},{text:"📚 Video playlist",data:"rr|kind|playlist"}]])});
       } else if (["/status","📊 Status"].includes(text)) {
-        await reply(env,message.chat.id,"ReelRelay status\\n🟢 Bot is online and ready.",{reply_markup:mainMenu()});
+        await reply(env,message.chat.id,"ReelRelay status\n🟢 Bot is online and ready.",{reply_markup:mainMenu()});
       } else if (text==="📚 Catalog") {
         const catalogUrl=new URL("/catalog",request.url).toString();
-        await reply(env,message.chat.id,"📚 Your ReelRelay catalog:\\n"+catalogUrl,{reply_markup:mainMenu()});
+        await reply(env,message.chat.id,"📚 Your ReelRelay catalog:\n"+catalogUrl,{reply_markup:mainMenu()});
       } else {
         await reply(env,message.chat.id,"Choose an action from the menu below, or send /add.",{reply_markup:mainMenu()});
       }
