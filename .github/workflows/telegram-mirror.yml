@@ -80,6 +80,11 @@ jobs:
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade 'yt-dlp[default]'
 
+      - name: Install Deno JavaScript runtime
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
