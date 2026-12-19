@@ -116,16 +116,17 @@ async function main() {
   try {
     const common = ["--no-playlist", "--no-warnings", "--no-progress"];
 
-    const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", url], {
+    const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], {
       maxBuffer: 8 * 1024 * 1024,
       timeout: 120000,
     });
     const metadata = JSON.parse(info.stdout);
     const title = String(metadata.title || "YouTube video").slice(0, 240);
     const outputTemplate = path.join(dir, "%(id)s.%(ext)s");
+    const maxHeight = quality === "480p" ? 480 : 720;
     const format = quality === "best"
-      ? "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b"
-      : `bv*[height<=${quality === "480p" ? 480 : 720}][ext=mp4]+ba[ext=m4a]/b[height<=${quality === "480p" ? 480 : 720}]/b`;
+      ? "bv*+ba/b"
+      : `bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]/b`;
 
     const args = [...common, "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
     await telegram(`Starting download: ${title}`);
