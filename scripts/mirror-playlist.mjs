@@ -9,7 +9,7 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const key = process.env.VCDN_API_KEY;
 const base = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
-const cookies = process.env.YOUTUBE_COOKIES?.trim();
+const cookieData = process.env.YOUTUBE_COOKIES?.trim();
 const playlistUrl = process.env.PLAYLIST_URL;
 const statePath = "data/mirror-state.json";
 const configPath = "data/mirror-config.json";
@@ -54,9 +54,18 @@ async function upload(file, title, filename) {
   return result.playback_url || result.playback?.hls || (videoId ? `https://stream.vcdn.me/${videoId}/master.m3u8` : "");
 }
 async function yt(args, options = {}) {
-  const final = [...args];
-  if (cookies) final.push("--add-headers", `Cookie: ${cookies}`);
-  return run("yt-dlp", final, { maxBuffer: 16 * 1024 * 1024, timeout: options.timeout || 120000 });
+  if (!cookieData) return run("yt-dlp", args, { maxBuffer: 16 * 1024 * 1024, timeout: options.timeout || 120000 });
+  if (!cookieData.includes("# Netscape HTTP Cookie File") && !cookieData.includes("# HTTP Cookie File")) {
+    throw new Error("YOUTUBE_COOKIES must contain a Netscape-format cookies.txt export, not a single Cookie header.");
+  }
+  const cookieDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-cookies-"));
+  const cookieFile = path.join(cookieDir, "cookies.txt");
+  try {
+    await fs.promises.writeFile(cookieFile, cookieData + "\n", { mode: 0o600 });
+    return await run("yt-dlp", [...args, "--cookies", cookieFile], { maxBuffer: 16 * 1024 * 1024, timeout: options.timeout || 120000 });
+  } finally {
+    await fs.promises.rm(cookieDir, { recursive: true, force: true });
+  }
 }
 async function main() {
   if (!key || !botToken || !chatId) throw new Error("Missing Telegram or VCDN secrets.");
