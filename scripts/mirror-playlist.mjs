@@ -104,7 +104,7 @@ async function main() {
   await fs.promises.mkdir("data", { recursive: true });
   for (const video of entries) {
     const saved = state.uploaded?.[video.id];
-    if (!saved?.telegram_message_id || saved.playback_url) continue;
+    if (!saved?.telegram_message_id || (saved.stream_provider === "thundergo" && saved.playback_url)) continue;
     try {
       const stream = await registerTelegramArchive({
         channel_id: saved.telegram_channel_id,
