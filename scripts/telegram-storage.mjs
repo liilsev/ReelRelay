@@ -17,7 +17,8 @@ function formatDuration(value) {
 function buildInfoCaption(title, metadata = {}) {
   const lines = [title];
   if (metadata.year) lines.push("Year: " + metadata.year);
-  if (metadata.category) lines.push("Category: " + metadata.category);
+  if (metadata.mediaType) lines.push("Type: " + metadata.mediaType);
+  if (metadata.category) lines.push("Genre: " + metadata.category);
   if (metadata.duration != null && formatDuration(metadata.duration)) lines.push("Duration: " + formatDuration(metadata.duration));
   if (metadata.quality) lines.push("Quality: " + metadata.quality);
   if (metadata.audioLanguage) lines.push("Audio: " + metadata.audioLanguage);
