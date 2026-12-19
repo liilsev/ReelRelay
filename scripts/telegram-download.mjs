@@ -7,7 +7,10 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const vcdnKey = process.env.VCDN_API_KEY;
 const vcdnBase = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
-const cookieData = process.env.YOUTUBE_COOKIES?.trim();
+const contentCategory = process.env.CONTENT_CATEGORY || "other";
+const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
+const audioType = process.env.AUDIO_TYPE || "original";
+const subtitles = process.env.SUBTITLE_LANGUAGES || "none";
 
 async function telegram(text) {
   if (!botToken || !chatId) return null;
@@ -68,7 +71,7 @@ async function vcdnFetch(url, options, label, timeoutMs = 180000) {
 
 async function uploadToVcdn(filePath, title, filename, onProgress = async () => {}) {
   const stat = await fs.promises.stat(filePath);
-  if (!stat.size) throw new Error("yt-dlp produced an empty file.");
+  if (!stat.size) throw new Error("Downloader produced an empty file.");
 
   // VCDN REST upload: initialize, send bounded chunks, then complete.
   await onProgress(0, stat.size, "Initializing VCDN upload…");
@@ -197,29 +200,25 @@ async function runYtDlp(args, options = {}) {
 }
 
 async function main() {
-  const url = process.env.YOUTUBE_URL;
-  const quality = process.env.VIDEO_QUALITY || "best";
-  if (!url || !botToken || !chatId || !vcdnKey) {
-    throw new Error("Missing required workflow inputs or secrets.");
-  }
-  assertVideoUrl(url);
+  const url = process.env.MEDIA_URL;
+  if (!url || !botToken || !chatId || !vcdnKey) throw new Error("Missing media URL or required secrets.");
+  const parsedUrl = new URL(url);
+  if (!["http:","https:"].includes(parsedUrl.protocol)) throw new Error("Only HTTP(S) media URLs are supported.");
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-"));
   try {
     const common = ["--no-playlist"];
-
     const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], {
-      maxBuffer: 8 * 1024 * 1024,
-      timeout: 120000,
+      maxBuffer: 8 * 1024 * 1024, timeout: 120000,
     });
     const metadata = JSON.parse(info.stdout);
-    const title = String(metadata.title || "YouTube video").slice(0, 240);
+    const title = String(metadata.title || metadata.fulltitle || "Untitled video").slice(0, 240);
     const outputTemplate = path.join(dir, "%(id)s.%(ext)s");
     const maxHeight = quality === "360p" ? 360 : quality === "480p" ? 480 : 720;
     const format = `bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]`;
 
     const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
-    const statusId = await telegram(`⏳ Starting download: ${title}\nPreparing YouTube stream…`);
+    const statusId = await telegram(`⏳ Starting download: ${title}\nPreparing media source…`);
     try {
       await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000, onProgress: p => editTelegram(statusId, `📥 Downloading: ${title}\nProgress: ${p.percent}\nSize: ${p.downloaded}${p.total ? ` / ${p.total}` : ""}\nSpeed: ${p.speed || "—"}\nETA: ${p.eta || "—"}`) });
     } catch (downloadError) {
@@ -236,7 +235,7 @@ async function main() {
       }
       const detail = diagnostic.trim().split("\n").slice(-18).join("\n");
       const original = downloadError instanceof Error ? downloadError.message : String(downloadError);
-      throw new Error(`${original}${detail ? `\n\nYouTube format diagnostic:\n${detail}` : "\nFormat diagnostic returned no details."}`);
+      throw new Error(`${original}${detail ? `\n\nMedia format diagnostic:\n${detail}` : "\nFormat diagnostic returned no details."}`);
     }
 
     const files = (await fs.promises.readdir(dir)).filter((name) => /\.(mp4|mkv|webm|m4a|mp3)$/i.test(name));
@@ -249,7 +248,7 @@ async function main() {
     const lines = [`Uploaded to VCDN: ${title}`];
     if (result.playback) lines.push(`Playback: ${result.playback}`);
     if (result.embed) lines.push(`Embed: ${result.embed}`);
-    await editTelegram(statusId, lines.join("\n"));
+    await editTelegram(statusId, lines.join("\n"));\n    const catalogPath = "data/catalog.json";\n    await fs.promises.mkdir("data", { recursive: true });\n    let catalog = { schema_version: 1, generated_at: new Date().toISOString(), videos: [] };\n    try { catalog = JSON.parse(await fs.promises.readFile(catalogPath, "utf8")); } catch {}\n    catalog.videos = Array.isArray(catalog.videos) ? catalog.videos : [];\n    catalog.videos = catalog.videos.filter(v => v.id !== String(result.id || metadata.id || title));\n    catalog.videos.push({ id: String(result.id || metadata.id || title), title, description: String(metadata.description || ""), thumbnail: metadata.thumbnail || null, duration: Number.isFinite(metadata.duration) ? metadata.duration : null, playback_url: result.playback, category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "direct_url", added_at: new Date().toISOString() });\n    catalog.total_videos = catalog.videos.length; catalog.generated_at = new Date().toISOString();\n    await fs.promises.writeFile(catalogPath, JSON.stringify(catalog, null, 2) + "\\n");
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
