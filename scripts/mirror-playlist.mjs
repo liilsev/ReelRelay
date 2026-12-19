@@ -40,57 +40,35 @@ async function upload(file, title, filename) {
   const initResponse = await fetch(`${base}/api/v1/upload/init`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
-    body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
+    body: JSON.stringify({ filename, title: title || filename }),
   });
   if (!initResponse.ok) await fail(initResponse, "VCDN upload initialization");
   const init = await initResponse.json();
   const uploadId = init.upload_id || init.uploadId || init.id;
   if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  // Larger bounded requests reduce per-request overhead while staying below
-  // the one-shot request size that previously triggered HTTP 413.
-  const chunkSize = 32 * 1024 * 1024;
-  const handle = await fs.promises.open(file, "r");
-  let sent = 0;
-  const uploadStartedAt = Date.now();
-  let lastProgressAt = uploadStartedAt;
-  try {
-    while (sent < stat.size) {
-      const length = Math.min(chunkSize, stat.size - sent);
-      const buffer = Buffer.allocUnsafe(length);
-      const { bytesRead } = await handle.read(buffer, 0, length, sent);
-      if (!bytesRead) throw new Error("Unexpected end of file while reading upload chunk.");
-      const response = await fetch(`${base}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`, {
-        method: "POST",
-        headers: headers({ "content-type": "application/octet-stream" }),
-        body: buffer.subarray(0, bytesRead),
-      });
-      if (!response.ok) await fail(response, `VCDN upload chunk at byte ${sent}`);
-      sent += bytesRead;
-      const now = Date.now();
-      // Don't serialize every chunk behind a Telegram notification request.
-      if (now - lastProgressAt >= 3000 || sent === stat.size) {
-        lastProgressAt = now;
-        const elapsed = Math.max(0.001, (now - uploadStartedAt) / 1000);
-        const mbps = sent / 1048576 / elapsed;
-        const eta = sent > 0 ? Math.ceil((stat.size - sent) / (sent / elapsed)) : null;
-        const message = "VCDN upload: " + title +
-          " | " + Math.floor(sent / stat.size * 100) + "%" +
-          " | " + (sent / 1048576).toFixed(1) + " / " + (stat.size / 1048576).toFixed(1) + " MB" +
-          " | " + mbps.toFixed(2) + " MB/s (" + (mbps * 8).toFixed(1) + " Mbps)" +
-          " | chunk " + Math.ceil(sent / chunkSize) + "/" + Math.ceil(stat.size / chunkSize) +
-          " | ETA " + (eta == null ? "calculating" : Math.floor(eta / 60) + "m " + (eta % 60) + "s");
-        await notify(message);
-      }
+  // Use one binary request as shown in VCDN's published API example.
+  // The public docs do not define chunk offsets or part-number headers.
+  await notify("Uploading video to VCDN: " + title);
+  const uploadResponse = await fetch(
+    `${base}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
+    {
+      method: "POST",
+      headers: headers({
+        "content-type": "application/octet-stream",
+        "content-length": String(stat.size),
+      }),
+      body: fs.createReadStream(file),
+      duplex: "half",
+      signal: AbortSignal.timeout(30 * 60 * 1000),
     }
-  } finally {
-    await handle.close();
-  }
+  );
+  if (!uploadResponse.ok) await fail(uploadResponse, "VCDN video upload");
 
   const completeResponse = await fetch(`${base}/api/v1/upload/complete`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
-    body: JSON.stringify({ uploadId }),
+    body: JSON.stringify({ upload_id: uploadId }),
   });
   if (!completeResponse.ok) await fail(completeResponse, "VCDN upload completion");
   const responseText = await completeResponse.text();
