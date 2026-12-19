@@ -11,6 +11,19 @@ on:
         description: Telegram chat ID
         required: true
         type: string
+      media_type:
+        description: Video type
+        required: true
+        type: choice
+        options:
+          - Movie
+          - Series
+          - Anime
+          - TV Show
+          - Documentary
+          - Short Film
+          - Music Video
+          - Other
       category:
         description: Content category
         required: true
@@ -52,11 +65,12 @@ jobs:
           PLAYLIST_URL: ${{ inputs.playlist_url }}
           CHAT_ID: ${{ inputs.chat_id }}
           CONTENT_CATEGORY: ${{ inputs.category }}
+          MEDIA_TYPE: ${{ inputs.media_type }}
           AUDIO_LANGUAGE: ${{ inputs.audio_language }}
           AUDIO_TYPE: ${{ inputs.audio_type }}
           SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
         run: |
-          node -e 'const fs=require("fs"); const u=new URL(process.env.PLAYLIST_URL); if(!["http:","https:"].includes(u.protocol)) process.exit(2); fs.mkdirSync("data",{recursive:true}); fs.writeFileSync("data/mirror-config.json",JSON.stringify({playlist_url:u.toString(),chat_id:process.env.CHAT_ID,category:process.env.CONTENT_CATEGORY,audio_language:process.env.AUDIO_LANGUAGE,audio_type:process.env.AUDIO_TYPE,subtitles:process.env.SUBTITLE_LANGUAGES},null,2)+"\n")'
+          node -e 'const fs=require("fs"); const u=new URL(process.env.PLAYLIST_URL); if(!["http:","https:"].includes(u.protocol)) process.exit(2); fs.mkdirSync("data",{recursive:true}); fs.writeFileSync("data/mirror-config.json",JSON.stringify({playlist_url:u.toString(),chat_id:process.env.CHAT_ID,category:process.env.CONTENT_CATEGORY,media_type:process.env.MEDIA_TYPE,audio_language:process.env.AUDIO_LANGUAGE,audio_type:process.env.AUDIO_TYPE,subtitles:process.env.SUBTITLE_LANGUAGES},null,2)+"\n")'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/mirror-config.json
@@ -70,6 +84,7 @@ jobs:
           echo "chat_id=$(node -p 'require("./data/mirror-config.json").chat_id')" >> "$GITHUB_OUTPUT"
           echo "playlist_url=$(node -p 'require("./data/mirror-config.json").playlist_url')" >> "$GITHUB_OUTPUT"
           echo "category=$(node -p 'require("./data/mirror-config.json").category || "other"')" >> "$GITHUB_OUTPUT"
+          echo "media_type=$(node -p 'require("./data/mirror-config.json").media_type || "Other"')" >> "$GITHUB_OUTPUT"
           echo "audio_language=$(node -p 'require("./data/mirror-config.json").audio_language || "other"')" >> "$GITHUB_OUTPUT"
           echo "audio_type=$(node -p 'require("./data/mirror-config.json").audio_type || "original"')" >> "$GITHUB_OUTPUT"
           echo "subtitles=$(node -p 'require("./data/mirror-config.json").subtitles || "none"')" >> "$GITHUB_OUTPUT"
@@ -97,6 +112,7 @@ jobs:
           PLAYLIST_URL: ${{ steps.settings.outputs.playlist_url }}
           TELEGRAM_CHAT_ID: ${{ steps.settings.outputs.chat_id }}
           CONTENT_CATEGORY: ${{ steps.settings.outputs.category }}
+          MEDIA_TYPE: ${{ steps.settings.outputs.media_type }}
           AUDIO_LANGUAGE: ${{ steps.settings.outputs.audio_language }}
           AUDIO_TYPE: ${{ steps.settings.outputs.audio_type }}
           SUBTITLE_LANGUAGES: ${{ steps.settings.outputs.subtitles }}
