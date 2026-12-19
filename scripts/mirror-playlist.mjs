@@ -116,6 +116,25 @@ async function yt(args, options = {}) {
     await fs.promises.rm(cookieDir, { recursive: true, force: true });
   }
 }
+
+async function registerTelegramArchive(archive) {
+  const streamBase = (process.env.REELRELAY_STREAM_URL || "").replace(/\\/+$/, "");
+  const secret = process.env.REELRELAY_REGISTER_SECRET || "";
+  if (!streamBase || !secret) {
+    console.warn("ThunderGo streaming registration skipped: streaming URL or registration secret is missing.");
+    return null;
+  }
+  const response = await fetch(streamBase + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + secret },
+    body: JSON.stringify({ channel_id: Number(archive.channel_id), message_id: Number(archive.message_id) }),
+    signal: AbortSignal.timeout(60000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.raw_url) throw new Error("ThunderGo registration failed (HTTP " + response.status + "): " + JSON.stringify(payload).slice(0, 350));
+  return payload;
+}
+
 async function main() {
   if (!botToken || !chatId) throw new Error("Missing Telegram notification settings.");
   let config = {};
@@ -151,11 +170,12 @@ async function main() {
         const file = files.find(n => n.startsWith(video.id));
         if (!file) throw new Error("Downloaded media file not found.");
         const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);
+        const stream = await registerTelegramArchive(archive);
         let playback = null;
         try { playback = await upload(path.join(dir, file), video.title.slice(0, 240), file); }
         catch (error) { await notify(`Telegram archive saved, but VCDN playback upload failed for "${video.title}": ${String(error.message || error).slice(0, 350)}`); }
         state.uploaded = state.uploaded || {};
-        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
+        state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback || stream?.raw_url || null, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
         await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
         succeeded++;
         await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
@@ -178,7 +198,7 @@ async function main() {
       id: video.id, title: video.title, description: video.description || saved.description || "",
       thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
       channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
-      playback_url: saved.playback_url, archive_provider: saved.archive_provider || "telegram", telegram_channel_id: saved.telegram_channel_id, telegram_message_id: saved.telegram_message_id, archive_url: saved.archive_url, telegram_document_id: saved.telegram_document_id, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
+      playback_url: saved.playback_url, player_url: saved.player_url || null, direct_stream_url: saved.direct_stream_url || null, stream_provider: saved.stream_provider || null, stream_hash: saved.stream_hash || null, archive_provider: saved.archive_provider || "telegram", telegram_channel_id: saved.telegram_channel_id, telegram_message_id: saved.telegram_message_id, archive_url: saved.archive_url, telegram_document_id: saved.telegram_document_id, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
       category: contentCategory, audio_language: audioLanguage, audio_type: audioType, subtitles, source: "playlist"
     };
   });
