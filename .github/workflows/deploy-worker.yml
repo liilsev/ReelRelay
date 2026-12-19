@@ -1,0 +1,37 @@
+name: Deploy ReelRelay Telegram Worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "telegram-worker/**"
+      - ".github/workflows/deploy-worker.yml"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Deploy Worker and configure Worker secrets
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: telegram-worker
+          command: deploy
+          secrets: |
+            BOT_TOKEN
+            GITHUB_TOKEN
+            ALLOWED_USER_ID
+            WEBHOOK_SECRET
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.REELRELAY_GITHUB_PAT }}
+          ALLOWED_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
