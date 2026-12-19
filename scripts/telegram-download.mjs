@@ -1,10 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
+import { spawn } from "node:child_process";
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const vcdnKey = process.env.VCDN_API_KEY;
@@ -12,12 +9,20 @@ const vcdnBase = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\
 const cookieData = process.env.YOUTUBE_COOKIES?.trim();
 
 async function telegram(text) {
-  if (!botToken || !chatId) return;
-  await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
+  if (!botToken || !chatId) return null;
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
   });
+  const data = await response.json().catch(() => ({}));
+  return data.ok ? data.result?.message_id : null;
+}
+async function editTelegram(messageId, text) {
+  if (!messageId) return;
+  await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, disable_web_page_preview: true }),
+  }).catch(() => {});
 }
 
 function assertVideoUrl(raw) {
@@ -90,17 +95,52 @@ async function uploadToVcdn(filePath, title, filename) {
 }
 
 async function runYtDlp(args, options = {}) {
-  if (!cookieData) return execFileAsync("yt-dlp", args, options);
-  if (!cookieData.includes("# Netscape HTTP Cookie File") && !cookieData.includes("# HTTP Cookie File")) {
-    throw new Error("YOUTUBE_COOKIES must contain a Netscape-format cookies.txt export, not a single Cookie header.");
-  }
-  const cookieDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-cookies-"));
-  const cookieFile = path.join(cookieDir, "cookies.txt");
-  try {
+  let cookieDir;
+  const finalArgs = [...args];
+  if (cookieData) {
+    if (!cookieData.includes("# Netscape HTTP Cookie File") && !cookieData.includes("# HTTP Cookie File")) {
+      throw new Error("YOUTUBE_COOKIES must contain a Netscape-format cookies.txt export, not a single Cookie header.");
+    }
+    cookieDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-cookies-"));
+    const cookieFile = path.join(cookieDir, "cookies.txt");
     await fs.promises.writeFile(cookieFile, cookieData + "\n", { mode: 0o600 });
-    return await execFileAsync("yt-dlp", [...args, "--cookies", cookieFile], options);
+    finalArgs.push("--cookies", cookieFile);
+  }
+  try {
+    return await new Promise((resolve, reject) => {
+      const child = spawn("yt-dlp", finalArgs, { stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "", stderr = "", pending = "", lastProgressAt = 0;
+      const maxBuffer = options.maxBuffer || 8 * 1024 * 1024;
+      const timer = setTimeout(() => child.kill("SIGTERM"), options.timeout || 35 * 60 * 1000);
+      const consume = (chunk, isErr) => {
+        const value = chunk.toString();
+        if (isErr) stderr = (stderr + value).slice(-maxBuffer);
+        else stdout = (stdout + value).slice(-maxBuffer);
+        pending += value;
+        const lines = pending.split(/\r?\n/);
+        pending = lines.pop() || "";
+        for (const line of lines) {
+          const m = line.match(/RR_PROGRESS:([^|]+)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)/);
+          if (m && options.onProgress) {
+            const now = Date.now();
+            if (now - lastProgressAt >= 2500 || m[1].trim() === "100%") {
+              lastProgressAt = now;
+              Promise.resolve(options.onProgress({percent:m[1].trim(),downloaded:m[2].trim(),total:m[3].trim(),speed:m[4].trim(),eta:m[5].trim()})).catch(()=>{});
+            }
+          }
+        }
+      };
+      child.stdout.on("data", c=>consume(c,false));
+      child.stderr.on("data", c=>consume(c,true));
+      child.on("error", e=>{clearTimeout(timer);reject(e);});
+      child.on("close", code=>{
+        clearTimeout(timer);
+        if(code===0) resolve({stdout,stderr});
+        else reject(new Error((stderr||stdout||`yt-dlp exited with code ${code}`).trim().slice(-1800)));
+      });
+    });
   } finally {
-    await fs.promises.rm(cookieDir, { recursive: true, force: true });
+    if(cookieDir) await fs.promises.rm(cookieDir,{recursive:true,force:true});
   }
 }
 
@@ -128,10 +168,10 @@ async function main() {
       ? "bv*+ba/b"
       : `bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]/b`;
 
-    const args = [...common, "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
-    await telegram(`Starting download: ${title}`);
+    const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
+    const statusId = await telegram(`⏳ Starting download: ${title}\nPreparing YouTube stream…`);
     try {
-      await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000 });
+      await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000, onProgress: p => editTelegram(statusId, `📥 Downloading: ${title}\nProgress: ${p.percent}\nSize: ${p.downloaded}${p.total ? ` / ${p.total}` : ""}\nSpeed: ${p.speed || "—"}\nETA: ${p.eta || "—"}`) });
     } catch (downloadError) {
       let diagnostic = "";
       try {
@@ -154,12 +194,12 @@ async function main() {
     const filename = files[0];
     const filePath = path.join(dir, filename);
 
-    await telegram(`Download complete. Uploading to VCDN: ${title}`);
+    await editTelegram(statusId, `✅ Download complete: ${title}\n☁️ Uploading to VCDN…`);
     const result = await uploadToVcdn(filePath, title, filename);
     const lines = [`Uploaded to VCDN: ${title}`];
     if (result.playback) lines.push(`Playback: ${result.playback}`);
     if (result.embed) lines.push(`Embed: ${result.embed}`);
-    await telegram(lines.join("\n"));
+    await editTelegram(statusId, lines.join("\n"));
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
@@ -167,7 +207,7 @@ async function main() {
 
 main().catch(async (error) => {
   const message = error instanceof Error ? error.message : "Unknown download/upload error.";
-  await telegram(`ReelRelay job failed: ${message.slice(0, 900)}`);
+  await telegram(`❌ ReelRelay job failed: ${message.slice(0, 900)}`);
   console.error(message);
   process.exitCode = 1;
 });
