@@ -19,7 +19,7 @@ const configPath = "data/mirror-config.json";
 const maxNew = Math.max(1, Math.min(20, Number(process.env.MAX_NEW_PER_RUN || 10)));
 const videoConcurrency = Math.max(1, Math.min(10, Number(process.env.VIDEO_CONCURRENCY || 10)));
 const maxHeight = Math.max(380, Math.min(1080, Number(process.env.MAX_VIDEO_HEIGHT || 1080)));
-const minHeight = Math.max(144, Math.min(maxHeight, Number(process.env.MIN_VIDEO_HEIGHT || 380)));
+const minHeight = Math.max(144, Math.min(maxHeight, Number(process.env.MIN_VIDEO_HEIGHT || 360)));
 const formatSelector = `bv*[height<=${maxHeight}][height>=${minHeight}]+ba/b[height<=${maxHeight}][height>=${minHeight}]/bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]`;
 
 async function detectVideoHeight(filePath) {
