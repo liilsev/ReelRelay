@@ -22,7 +22,7 @@ The ReelRelay bot copies uploaded messages into that channel. The FileStreamBot 
 
 1. Copy `fsb.env.example` to `fsb.env`.
 2. Fill in `API_ID`, `API_HASH`, the FileStreamBot's own `BOT_TOKEN`, and `LOG_CHANNEL`.
-3. Set `HOST` and `FSB_PUBLIC_URL` to the public HTTPS URL that will serve this container.
+3. Set `HOST` to the public HTTPS URL that will serve this container.
 4. Generate a long random `REELRELAY_API_SECRET`.
 5. Run `docker compose -f streaming/docker-compose.yaml up -d --build` from the repository root.
 6. Put a TLS reverse proxy in front of port 8080 (or use a host that provides HTTPS ingress). Do not expose the service over plain HTTP to the public internet.
@@ -42,6 +42,6 @@ Also add the three values to the `Deploy Worker and configure Worker secrets` wo
 ## Important limits
 
 - This does not make Telegram storage or hosting unlimited. Telegram limits, server bandwidth, provider limits, and account restrictions still apply.
-- The streaming container must stay online. GitHub Actions is not a persistent streaming host.
+- The streaming container must stay online. GitHub Actions is not a persistent streaming host. The compose file maps host port 8080 to container port 8080; place an HTTPS reverse proxy in front of it.
 - Only upload or mirror media you own or are authorized to redistribute.
 - Test a large file with seeking in GOATED TV before using this as a production catalog source.

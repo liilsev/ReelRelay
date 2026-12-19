@@ -9,9 +9,10 @@ services:
     env_file:
       - fsb.env
     ports:
-      - "${PUBLIC_PORT:-8080}:8080"
+      - "8080:8080"
     volumes:
       - fsb_state:/data
+      - ./fsb.env:/data/fsb.env:ro
 
 volumes:
   fsb_state:
