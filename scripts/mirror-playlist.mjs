@@ -8,7 +8,6 @@ import { uploadToTelegramStorage } from "./telegram-storage.mjs";
 const run = promisify(execFile);
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
-const key = process.env.VCDN_API_KEY;
 const base = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
 const contentCategory = process.env.CONTENT_CATEGORY || "other";
 const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
