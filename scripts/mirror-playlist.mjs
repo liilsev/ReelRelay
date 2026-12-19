@@ -18,6 +18,19 @@ const statePath = "data/mirror-state.json";
 const configPath = "data/mirror-config.json";
 const maxNew = Math.max(1, Math.min(20, Number(process.env.MAX_NEW_PER_RUN || 10)));
 const videoConcurrency = Math.max(1, Math.min(10, Number(process.env.VIDEO_CONCURRENCY || 10)));
+const maxHeight = Math.max(380, Math.min(1080, Number(process.env.MAX_VIDEO_HEIGHT || 1080)));
+const minHeight = Math.max(144, Math.min(maxHeight, Number(process.env.MIN_VIDEO_HEIGHT || 380)));
+const formatSelector = `bv*[height<=${maxHeight}][height>=${minHeight}]+ba/b[height<=${maxHeight}][height>=${minHeight}]/bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]`;
+
+async function detectVideoHeight(filePath) {
+  try {
+    const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height", "-of", "csv=s=x:p=0", filePath], { timeout: 30000 });
+    const height = Number(String(stdout).trim().split("x").pop());
+    return Number.isFinite(height) && height > 0 ? height : null;
+  } catch {
+    return null;
+  }
+}
 
 async function notify(message) {
   if (!botToken || !chatId) return;
@@ -136,19 +149,21 @@ async function main() {
   async function processVideo(video) {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-video-"));
     try {
-      await notify(`Mirroring ${video.position}/${entries.length}: ${video.title}`);
+      await notify(`Mirroring ${video.position}/${entries.length}: ${video.title} (target ${maxHeight}p–${minHeight}p)`);
       const output = path.join(dir, "%(id)s.%(ext)s");
-      await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720]+ba/b[height<=720]", "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
+      await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", formatSelector, "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
       const files = await fs.promises.readdir(dir);
       const file = files.find(n => n.startsWith(video.id) && /\.(mp4|mkv|webm)$/i.test(n));
       if (!file) throw new Error("Downloaded media file not found.");
-      const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: "720p", audioLanguage, audioType, subtitles, source: video.url });
+      const actualHeight = await detectVideoHeight(path.join(dir, file));
+      const actualQuality = actualHeight ? `${actualHeight}p` : "unknown";
+      const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: actualQuality, audioLanguage, audioType, subtitles, source: video.url });
       let stream = null;
       try { stream = await registerTelegramArchive(archive); }
       catch (error) { console.warn("Telegram archive saved, but streaming registration failed:", error.message); }
       const playback = stream?.raw_url || null;
       state.uploaded = state.uploaded || {};
-      state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, telegram_metadata_message_id: archive.metadata_message_id || null, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
+      state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, telegram_metadata_message_id: archive.metadata_message_id || null, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: actualQuality, mirrored_at: new Date().toISOString() };
       await saveState();
       succeeded++;
       await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
@@ -189,6 +204,6 @@ async function main() {
     total_videos: catalogItems.length, videos: catalogItems
   };
   await fs.promises.writeFile("data/catalog.json", JSON.stringify(catalog, null, 2) + "\n");
-  await notify(`Mirror check finished. Uploaded: ${succeeded}; failed: ${failed}; catalog videos: ${catalogItems.length}; pending new videos: ${Math.max(0, entries.filter(v => !state.uploaded?.[v.id]).length)}.`);
+  await notify(`Mirror check finished. Download range: ${maxHeight}p–${minHeight}p; separate video/audio tracks are merged into MP4. Uploaded: ${succeeded}; failed: ${failed}; catalog videos: ${catalogItems.length}; pending new videos: ${Math.max(0, entries.filter(v => !state.uploaded?.[v.id]).length)}.`);
 }
 main().catch(async e => { console.error(e); await notify(`ReelRelay mirror failed: ${String(e.message || e).slice(0, 700)}`); process.exitCode = 1; });
