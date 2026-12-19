@@ -136,7 +136,33 @@ jobs:
           const playback = video.playback_url || video.playback?.hls || complete.playback_url ||
             (id ? "https://stream.vcdn.me/" + id + "/master.m3u8" : null);
           if (!id && !playback) throw new Error("Upload completed but no video ID/playback URL was returned.");
+          if (!playback) throw new Error("VCDN did not return a playback URL and no video ID was available to construct one.");
+
           console.log("VCDN_VIDEO_ID=" + (id || "unknown"));
-          console.log("VCDN_PLAYBACK_URL=" + (playback || "not returned"));
+          console.log("VCDN_PLAYBACK_URL=" + playback);
+          console.log("4/4 Verify HLS playback manifest");
+          let playable = false;
+          let lastStatus = "no response";
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            try {
+              const response = await fetch(playback, {
+                headers: { Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, */*" },
+                signal: AbortSignal.timeout(20000)
+              });
+              const body = await response.text();
+              lastStatus = "HTTP " + response.status + " " + body.slice(0, 180).replace(/\\s+/g, " ");
+              if (response.ok && body.includes("#EXTM3U")) {
+                playable = true;
+                console.log("HLS manifest is available (attempt " + attempt + ").");
+                console.log(body.split("\\n").slice(0, 8).join("\\n"));
+                break;
+              }
+            } catch (error) {
+              lastStatus = error.message || String(error);
+            }
+            console.log("Playback not ready (attempt " + attempt + "/12): " + lastStatus);
+            if (attempt < 12) await new Promise(resolve => setTimeout(resolve, 15000));
+          }
+          if (!playable) throw new Error("Upload completed, but HLS playback was not ready/valid after 3 minutes. Last result: " + lastStatus);
           console.log("VCDN_API_TEST_RESULT=SUCCESS");
           NODE
