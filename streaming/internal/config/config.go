@@ -114,8 +114,11 @@ func (c *Config) validate() error {
 	if c.ForceSubChannelID != 0 && c.ForceSubChannelID > minChannelID {
 		return fmt.Errorf("TG_FORCE_SUB_CHANNEL_ID must be a -100-prefixed channel ID (<= -1000000000000) or 0 (unset), got %d", c.ForceSubChannelID)
 	}
-	if c.OwnerUserID == 0 {
-		return fmt.Errorf("TG_OWNER_USER_ID is required")
+	if c.OwnerUserID == 0 && !c.DisableBot {
+		return fmt.Errorf("TG_OWNER_USER_ID is required when the Telegram bot is enabled")
+	}
+	if c.DisableBot && c.RegisterSecret == "" {
+		return fmt.Errorf("TG_REGISTER_SECRET is required when TG_DISABLE_BOT=true")
 	}
 	if c.TokenEnabled && c.TokenTTLHours <= 0 {
 		return fmt.Errorf("TG_TOKEN_TTL_HOURS must be positive when TG_TOKEN_ENABLED is true, got %d", c.TokenTTLHours)
