@@ -57,7 +57,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Telegram MTProto client\n        run: npm install --no-save telegram\n\n      - name: Download and archive
+      - name: Install Telegram MTProto client
+        run: npm install --no-save telegram
+
+      - name: Download and archive
         env:
           MEDIA_URL: ${{ inputs.url }}
           CONTENT_CATEGORY: ${{ inputs.category }}
@@ -66,7 +69,11 @@ jobs:
           SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           TELEGRAM_CHAT_ID: ${{ inputs.chat_id }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}\n          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}\n          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}\n          TELEGRAM_SESSION_STRING: ${{ secrets.TELEGRAM_SESSION_STRING }}\n          TELEGRAM_STORAGE_CHAT_ID: ${{ secrets.TELEGRAM_STORAGE_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELEGRAM_SESSION_STRING: ${{ secrets.TELEGRAM_SESSION_STRING }}
+          TELEGRAM_STORAGE_CHAT_ID: ${{ secrets.TELEGRAM_STORAGE_CHAT_ID }}
           VCDN_API_KEY: ${{ secrets.VCDN_API_KEY }}
           VCDN_BASE_URL: ${{ secrets.VCDN_BASE_URL }}
         run: node scripts/telegram-download.mjs
