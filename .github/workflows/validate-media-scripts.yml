@@ -1,0 +1,28 @@
+name: Validate media scripts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/validate-media-scripts.yml"
+  pull_request:
+    paths:
+      - "scripts/**"
+      - ".github/workflows/validate-media-scripts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check scripts/telegram-download.mjs
+          node --check scripts/mirror-playlist.mjs
