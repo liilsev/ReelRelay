@@ -124,7 +124,7 @@ export default {
         await reply(
           env,
           message.chat.id,
-          "Welcome to ReelRelay!\n\n/download <YouTube video URL> — queue a video for your VCDN.\n/status — show bot status.\n\nOnly submit videos you own or have permission to copy and mirror."
+          "Welcome to ReelRelay!\n\n/download <YouTube video URL> — queue one video.\n/mirror <YouTube playlist URL> — start automatic playlist mirroring (checks every 6 hours).\n/status — show bot status.\n\nOnly mirror videos you own or are authorized to copy."
         );
       } else if (text === "/status") {
         await reply(env, message.chat.id, "ReelRelay bot is online. GitHub Actions will process queued downloads.");
