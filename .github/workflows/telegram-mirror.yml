@@ -50,11 +50,18 @@ jobs:
           echo "chat_id=$(node -p 'require("./data/mirror-config.json").chat_id')" >> "$GITHUB_OUTPUT"
           echo "playlist_url=$(node -p 'require("./data/mirror-config.json").playlist_url')" >> "$GITHUB_OUTPUT"
 
-      - name: Install media tools
+      - name: Set up Deno for YouTube JavaScript challenges
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install media tools and yt-dlp challenge components
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade yt-dlp
+          python -m pip install --upgrade 'yt-dlp[default]'
+          deno --version
+          yt-dlp --version
 
       - uses: actions/setup-node@v4
         with:
