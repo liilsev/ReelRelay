@@ -1,0 +1,36 @@
+name: Connect Telegram webhook
+
+on:
+  push:
+    paths:
+      - ".github/workflows/connect-telegram-webhook.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  webhook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register Cloudflare Worker as Telegram webhook
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$BOT_TOKEN" || { echo "Missing TELEGRAM_BOT_TOKEN secret"; exit 1; }
+          test -n "$WEBHOOK_SECRET" || { echo "Missing WEBHOOK_SECRET secret"; exit 1; }
+          URL="https://reelrelay-telegram.liilsev.workers.dev"
+          echo "Checking current Telegram webhook..."
+          curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo" | jq '{ok, result: {url: .result.url, pending_update_count: .result.pending_update_count, last_error_date: .result.last_error_date, last_error_message: .result.last_error_message}}'
+          echo "Registering webhook..."
+          RESPONSE=$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
+            --data-urlencode "url=${URL}" \
+            --data-urlencode "secret_token=${WEBHOOK_SECRET}" \
+            --data-urlencode 'allowed_updates=["message"]')
+          echo "$RESPONSE" | jq '{ok, description, result}'
+          echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
+          echo "Webhook registration successful."
+          echo "Final webhook status:"
+          curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo" | jq '{ok, result: {url: .result.url, pending_update_count: .result.pending_update_count, last_error_date: .result.last_error_date, last_error_message: .result.last_error_message}}'
