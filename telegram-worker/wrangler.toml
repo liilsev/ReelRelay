@@ -5,4 +5,3 @@ compatibility_date = "2026-12-19"
 [vars]
 GITHUB_OWNER = "liilsev"
 GITHUB_REPO = "ReelRelay"
-ALLOWED_USER_ID = "REPLACE_WITH_YOUR_TELEGRAM_NUMERIC_USER_ID"
