@@ -1,0 +1,130 @@
+export interface Env {
+  BOT_TOKEN: string;
+  GITHUB_TOKEN: string;
+  GITHUB_OWNER: string;
+  GITHUB_REPO: string;
+  ALLOWED_USER_ID: string;
+  WEBHOOK_SECRET: string;
+}
+
+type TelegramMessage = {
+  message_id: number;
+  text?: string;
+  chat: { id: number; type: string };
+  from?: { id: number };
+};
+
+type TelegramUpdate = { update_id: number; message?: TelegramMessage };
+
+async function telegramCall(env: Env, method: string, payload: Record<string, unknown>) {
+  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Telegram API ${method} failed (${response.status}): ${body.slice(0, 300)}`);
+  }
+  return response.json();
+}
+
+async function reply(env: Env, chatId: number, text: string) {
+  await telegramCall(env, "sendMessage", {
+    chat_id: chatId,
+    text,
+    disable_web_page_preview: true,
+  });
+}
+
+function isYouTubeVideoUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "youtu.be") return /^\/[A-Za-z0-9_-]{11}\/?$/.test(url.pathname);
+    if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+      return url.pathname === "/watch" && /^[A-Za-z0-9_-]{11}$/.test(url.searchParams.get("v") || "");
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function dispatchDownload(env: Env, url: string, chatId: number) {
+  const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/telegram-download.yml/dispatches`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      "content-type": "application/json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "ReelRelay-Telegram-Bot",
+    },
+    body: JSON.stringify({
+      ref: "main",
+      inputs: { url, chat_id: String(chatId), quality: "720p" },
+    }),
+  });
+  if (response.status !== 204) {
+    const detail = await response.text();
+    throw new Error(`GitHub workflow dispatch failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method !== "POST") {
+      return new Response("ReelRelay Telegram webhook is running.", { status: 200 });
+    }
+
+    const suppliedSecret = request.headers.get("x-telegram-bot-api-secret-token") || "";
+    if (!env.WEBHOOK_SECRET || suppliedSecret !== env.WEBHOOK_SECRET) {
+      return new Response("Forbidden", { status: 403 });
+    }
+
+    let update: TelegramUpdate;
+    try {
+      update = await request.json() as TelegramUpdate;
+    } catch {
+      return new Response("Bad request", { status: 400 });
+    }
+
+    const message = update.message;
+    const text = message?.text?.trim() || "";
+    if (!message || !text) return new Response("OK");
+
+    if (message.chat.type !== "private" || String(message.from?.id || "") !== env.ALLOWED_USER_ID) {
+      await reply(env, message.chat.id, "This is a private ReelRelay bot. Access is not enabled for this account.");
+      return new Response("OK");
+    }
+
+    try {
+      if (text === "/start" || text === "/help") {
+        await reply(
+          env,
+          message.chat.id,
+          "Welcome to ReelRelay!\n\n/download <YouTube video URL> — queue a video for your VCDN.\n/status — show bot status.\n\nOnly submit videos you own or have permission to copy and mirror."
+        );
+      } else if (text === "/status") {
+        await reply(env, message.chat.id, "ReelRelay bot is online. GitHub Actions will process queued downloads.");
+      } else if (text.startsWith("/download ")) {
+        const url = text.slice("/download ".length).trim();
+        if (!isYouTubeVideoUrl(url)) {
+          await reply(env, message.chat.id, "Please send a supported YouTube video URL, for example:\n/download https://www.youtube.com/watch?v=VIDEO_ID");
+        } else {
+          await dispatchDownload(env, url, message.chat.id);
+          await reply(env, message.chat.id, "Download job queued on GitHub Actions. I'll message you when the VCDN upload finishes.");
+        }
+      } else {
+        await reply(env, message.chat.id, "Unknown command. Send /help to see available commands.");
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unknown error";
+      await reply(env, message.chat.id, `Could not queue the job: ${reason}`);
+    }
+
+    return new Response("OK");
+  },
+};
