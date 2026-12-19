@@ -6,7 +6,6 @@ import { Transform } from "node:stream";
 import { uploadToTelegramStorage } from "./telegram-storage.mjs";
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
-const vcdnKey = process.env.VCDN_API_KEY;
 const vcdnBase = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
 const contentCategory = process.env.CONTENT_CATEGORY || "other";
 const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
