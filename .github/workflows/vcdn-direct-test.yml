@@ -90,7 +90,7 @@ jobs:
           const initResponse = await fetch(base + "/api/v1/upload/init", {
             method: "POST",
             headers: headers({ "Content-Type": "application/json" }),
-            body: JSON.stringify({ filename: path.basename(file), title })
+            body: JSON.stringify({ filename: path.basename(file), title, size: stat.size })
           });
           const init = await readResponse(initResponse, "Initialize");
           const uploadId = init.upload_id || init.uploadId || init.id;
