@@ -27,7 +27,7 @@ async function notify(message) {
   if (!r.ok) console.error("Telegram notification failed:", r.status);
 }
 async function yt(args, options = {}) {
-  const clientArgs = ["--remote-components", "ejs:github"];
+  const clientArgs = ["--js-runtimes", "deno", "--remote-components", "ejs:github"];
   if (cookieData) clientArgs.push("--extractor-args", "youtube:player_client=default,-web_embedded");
   args = [...args, ...clientArgs];
   if (!cookieData) return run("yt-dlp", args, { maxBuffer: 16 * 1024 * 1024, timeout: options.timeout || 120000 });
