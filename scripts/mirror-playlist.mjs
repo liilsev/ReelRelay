@@ -97,7 +97,7 @@ async function main() {
       try {
         await notify(`Mirroring ${video.position}/${entries.length}: ${video.title}`);
         const output = path.join(dir, "%(id)s.%(ext)s");
-        await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720]+ba/b[height<=720]/b",
+        await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720]+ba/b[height<=720]",
           "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
         const files = (await fs.promises.readdir(dir)).filter(n => /\.(mp4|mkv|webm)$/i.test(n));
         const file = files.find(n => n.startsWith(video.id));
