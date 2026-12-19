@@ -1,0 +1,20 @@
+name: reelrelay-stream
+services:
+  filestream:
+    build:
+      context: ..
+      dockerfile: streaming/Dockerfile
+    container_name: reelrelay-stream
+    restart: unless-stopped
+    env_file:
+      - fsb.env
+    ports:
+      - "${PUBLIC_PORT:-8080}:8080"
+    volumes:
+      - fsb_state:/data
+    environment:
+      PORT: "8080"
+      HOST: ${FSB_PUBLIC_URL:?Set FSB_PUBLIC_URL in streaming/fsb.env}
+
+volumes:
+  fsb_state:

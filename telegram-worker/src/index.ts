@@ -5,6 +5,9 @@ export interface Env {
   GITHUB_REPO: string;
   ALLOWED_USER_ID: string;
   WEBHOOK_SECRET: string;
+  FSB_API_URL: string;
+  FSB_API_SECRET: string;
+  FSB_LOG_CHANNEL_ID: string;
 }
 
 type TelegramMessage = {
@@ -12,6 +15,9 @@ type TelegramMessage = {
   text?: string;
   chat: { id: number; type: string };
   from?: { id: number };
+  video?: unknown;
+  document?: { mime_type?: string };
+  audio?: unknown;
   reply_to_message?: { text?: string };
 };
 type TelegramCallback = {
@@ -34,6 +40,30 @@ async function telegramCall(env: Env, method: string, payload: Record<string, un
   const data: any = await response.json().catch(() => ({}));
   if (!response.ok || data.ok === false) throw new Error(`Telegram API ${method} failed: ${JSON.stringify(data).slice(0, 300)}`);
   return data.result;
+}
+function isVideoUpload(message: TelegramMessage): boolean {
+  return Boolean(message.video || message.audio || message.document);
+}
+async function createStreamLink(env: Env, message: TelegramMessage): Promise<{stream_url:string;download_url:string}> {
+  if (!env.FSB_API_URL || !env.FSB_API_SECRET || !env.FSB_LOG_CHANNEL_ID) {
+    throw new Error("Streaming is not configured yet. Set the ReelRelay streaming service secrets.");
+  }
+  const copied: any = await telegramCall(env, "copyMessage", {
+    chat_id: env.FSB_LOG_CHANNEL_ID,
+    from_chat_id: message.chat.id,
+    message_id: message.message_id,
+  });
+  const endpoint = new URL("/internal/reelrelay/link", env.FSB_API_URL).toString();
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-reelrelay-secret": env.FSB_API_SECRET },
+    body: JSON.stringify({ message_id: copied.message_id }),
+  });
+  const data: any = await response.json().catch(() => ({}));
+  if (!response.ok || data.ok !== true || typeof data.stream_url !== "string" || typeof data.download_url !== "string") {
+    throw new Error("Streaming service could not create a link (HTTP " + response.status + ").");
+  }
+  return { stream_url: data.stream_url, download_url: data.download_url };
 }
 async function reply(env: Env, chatId: number, text: string, extra: Record<string, unknown> = {}) {
   return telegramCall(env, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true, ...extra });
@@ -171,12 +201,23 @@ export default {
       }
 
       const message=update.message;
-      const text=message?.text?.trim()||"";
-      if (!message || !text) return new Response("OK");
+      if (!message) return new Response("OK");
+      const text=message.text?.trim()||"";
       if (message.chat.type!=="private" || String(message.from?.id||"")!==env.ALLOWED_USER_ID) {
         await reply(env,message.chat.id,"This is a private ReelRelay bot. Access is not enabled for this account.");
         return new Response("OK");
       }
+      if (isVideoUpload(message)) {
+        const links = await createStreamLink(env, message);
+        await reply(env, message.chat.id, "✅ Video stored in Telegram. Your links are ready.", {
+          reply_markup: { inline_keyboard: [[
+            { text: "▶️ Stream", url: links.stream_url },
+            { text: "⬇️ Download", url: links.download_url },
+          ]] },
+        });
+        return new Response("OK");
+      }
+      if (!text) return new Response("OK");
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
       if (draft) {
         const mediaUrl=safeMediaUrl(text);
