@@ -149,7 +149,10 @@ async function main() {
         const files = (await fs.promises.readdir(dir)).filter(n => /\.(mp4|mkv|webm)$/i.test(n));
         const file = files.find(n => n.startsWith(video.id));
         if (!file) throw new Error("Downloaded media file not found.");
-        const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);\n        let playback = null;\n        try { playback = await upload(path.join(dir, file), video.title.slice(0, 240), file); }\n        catch (error) { await notify(`Telegram archive saved, but VCDN playback upload failed for "${video.title}": ${String(error.message || error).slice(0, 350)}`); }
+        const archive = await uploadToTelegramStorage(path.join(dir, file), video.title.slice(0, 240), `Source: ${video.url}`);
+        let playback = null;
+        try { playback = await upload(path.join(dir, file), video.title.slice(0, 240), file); }
+        catch (error) { await notify(`Telegram archive saved, but VCDN playback upload failed for "${video.title}": ${String(error.message || error).slice(0, 350)}`); }
         state.uploaded = state.uploaded || {};
         state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: "720p", mirrored_at: new Date().toISOString() };
         await fs.promises.writeFile(statePath, JSON.stringify({ ...state, last_ids: nowIds, last_checked_at: new Date().toISOString() }, null, 2) + "\n");
