@@ -92,31 +92,101 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   const stat = await fs.promises.stat(filePath);
   if (!stat.size) throw new Error("Downloader produced an empty file.");
 
-  await onProgress(0, stat.size, "Starting official VCDN Node.js uploader…");
-  // Use VCDN's maintained SDK instead of manually guessing the chunk protocol.
-  // The SDK owns request sizing/retries and avoids our slow serial 16 MiB loop.
-  const { VcdnClient } = await import("@vcdn/node");
-  const client = new VcdnClient(vcdnKey);
-  await onProgress(0, stat.size, "Uploading through VCDN SDK…");
+  await onProgress(0, stat.size, "Initializing VCDN upload…");
+  const initResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/init`, {
+    method: "POST",
+    headers: vcdnHeaders({ "content-type": "application/json" }),
+    body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
+  }, "VCDN upload initialization", 180000);
+  if (!initResponse.ok) await responseError(initResponse, "VCDN upload initialization");
+  const init = await initResponse.json();
+  const uploadId = init.upload_id || init.uploadId || init.id;
+  if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  const video = await client.videos.upload({
-    file: filePath,
-    title: title || filename,
-    metadata: { filename, source: "ReelRelay" },
-  });
+  // Keep requests below Cloudflare's request-body ceiling. VCDN's public API
+  // documents this endpoint but not parallel offsets, so preserve file order.
+  const chunkSize = 8 * 1024 * 1024;
+  const totalChunks = Math.ceil(stat.size / chunkSize);
+  const handle = await fs.promises.open(filePath, "r");
+  let sent = 0;
+  const startedAt = Date.now();
+  let lastProgressAt = 0;
+  try {
+    for (let chunkIndex = 0; sent < stat.size; chunkIndex++) {
+      const length = Math.min(chunkSize, stat.size - sent);
+      const buffer = Buffer.allocUnsafe(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, sent);
+      if (bytesRead !== length) throw new Error("Unexpected end of file while reading upload chunk.");
 
-  const id = video?.id || video?.videoId || video?.video_id || null;
-  const playback = video?.playbackUrl || video?.playback_url ||
-    video?.playback?.hls || video?.playback?.url ||
-    (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
-  const embed = video?.embedUrl || video?.embed_url ||
-    video?.playback?.embed || (id ? `https://embed.vcdn.me/${id}` : null);
+      let response;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await onProgress(sent, stat.size,
+          `Uploading chunk ${chunkIndex + 1}/${totalChunks} (attempt ${attempt}/3)…`);
+        try {
+          response = await vcdnFetch(
+            `${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
+            {
+              method: "POST",
+              headers: vcdnHeaders({
+                "content-type": "application/octet-stream",
+                "content-length": String(bytesRead),
+              }),
+              body: buffer.subarray(0, bytesRead),
+            },
+            `VCDN upload chunk ${chunkIndex + 1}/${totalChunks}`,
+            5 * 60 * 1000
+          );
+          if (response.ok) break;
+          const body = await response.text().catch(() => "");
+          if (response.status < 500 && response.status !== 429) {
+            throw new Error(`VCDN chunk ${chunkIndex + 1} failed (HTTP ${response.status}): ${body.slice(0, 400)}`);
+          }
+          if (attempt === 3) throw new Error(`VCDN chunk ${chunkIndex + 1} failed after retries (HTTP ${response.status}): ${body.slice(0, 400)}`);
+        } catch (error) {
+          if (attempt === 3 || /HTTP 4\d\d/.test(error?.message || "")) throw error;
+          console.warn(`VCDN chunk ${chunkIndex + 1} attempt ${attempt}/3 failed: ${error?.message || error}`);
+        }
+        await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+      }
+      if (!response?.ok) throw new Error(`VCDN chunk ${chunkIndex + 1} did not complete.`);
 
-  if (!playback) {
-    throw new Error("VCDN SDK upload returned no playback URL. Response: " +
-      JSON.stringify(video).slice(0, 900));
+      sent += bytesRead;
+      const now = Date.now();
+      if (now - lastProgressAt >= 1500 || sent === stat.size) {
+        lastProgressAt = now;
+        const elapsed = Math.max(0.001, (now - startedAt) / 1000);
+        const mbps = sent / 1048576 / elapsed;
+        const eta = sent > 0 ? Math.ceil((stat.size - sent) / (sent / elapsed)) : null;
+        await onProgress(sent, stat.size, "Uploading",
+          mbps.toFixed(2) + " MB/s (" + (mbps * 8).toFixed(1) + " Mbps)",
+          eta, chunkIndex + 1, totalChunks, elapsed);
+      }
+    }
+  } finally {
+    await handle.close();
   }
-  await onProgress(stat.size, stat.size, "VCDN upload received");
+
+  await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
+  const completeResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/complete`, {
+    method: "POST",
+    headers: vcdnHeaders({ "content-type": "application/json" }),
+    body: JSON.stringify({ upload_id: uploadId }),
+  }, "VCDN upload completion", 180000);
+  if (!completeResponse.ok) await responseError(completeResponse, "VCDN upload completion");
+  const responseText = await completeResponse.text();
+  let payload;
+  try { payload = JSON.parse(responseText); }
+  catch { throw new Error("VCDN completion returned non-JSON response: " + responseText.slice(0, 500)); }
+  const video = payload?.data?.video || payload?.data || payload?.video || payload?.result || payload;
+  const id = video.id || video.video_id || video.videoId || payload.id || payload.video_id || payload.videoId || null;
+  const playback = video.playback_url || video.playbackUrl ||
+    video.playback?.hls || video.playback?.url ||
+    payload.playback_url || payload.playbackUrl || payload.playback?.hls ||
+    (id ? `https://stream.vcdn.me/${id}/master.m3u8` : null);
+  const embed = video.embed_url || video.embedUrl || video.playback?.embed ||
+    payload.embed_url || payload.embedUrl || payload.playback?.embed ||
+    (id ? `https://embed.vcdn.me/${id}` : null);
+  if (!playback) throw new Error("VCDN completion response had no recognizable video ID or playback URL: " + JSON.stringify(payload).slice(0, 700));
   return { id, playback, embed };
 }
 
