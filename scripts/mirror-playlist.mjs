@@ -135,6 +135,6 @@ async function main() {
     total_videos: catalogItems.length, videos: catalogItems
   };
   await fs.promises.writeFile("data/catalog.json", JSON.stringify(catalog, null, 2) + "\n");
-  await notify(`Mirror check finished; app catalog updated with ${catalogItems.length} available videos.`); Uploaded: ${succeeded}; failed: ${failed}; pending new videos: ${Math.max(0, entries.filter(v => !state.uploaded?.[v.id]).length)}.`);
+  await notify(`Mirror check finished. Uploaded: ${succeeded}; failed: ${failed}; catalog videos: ${catalogItems.length}; pending new videos: ${Math.max(0, entries.filter(v => !state.uploaded?.[v.id]).length)}.`);
 }
 main().catch(async e => { console.error(e); await notify(`ReelRelay mirror failed: ${String(e.message || e).slice(0, 700)}`); process.exitCode = 1; });
