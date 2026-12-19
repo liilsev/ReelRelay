@@ -76,7 +76,7 @@ async function main() {
   const parsed = new URL(url);
   if (!["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(parsed.hostname) ||
       !parsed.searchParams.has("list")) throw new Error("Please provide a YouTube playlist URL containing a list= parameter.");
-  const info = await yt(["--flat-playlist", "--dump-single-json", "--skip-download", "--no-warnings", url]);
+  const info = await yt(["--flat-playlist", "--dump-single-json", "--skip-download", "--ignore-no-formats-error", "--no-warnings", url]);
   const playlist = JSON.parse(info.stdout);
   const entries = (playlist.entries || []).filter(v => v && v.id).map((v, i) => ({
     id: String(v.id), title: String(v.title || v.id), url: `https://www.youtube.com/watch?v=${v.id}`, position: i + 1
@@ -97,7 +97,7 @@ async function main() {
       try {
         await notify(`Mirroring ${video.position}/${entries.length}: ${video.title}`);
         const output = path.join(dir, "%(id)s.%(ext)s");
-        await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720]/b",
+        await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", "bv*[height<=720]+ba/b[height<=720]/b",
           "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
         const files = (await fs.promises.readdir(dir)).filter(n => /\.(mp4|mkv|webm)$/i.test(n));
         const file = files.find(n => n.startsWith(video.id));
