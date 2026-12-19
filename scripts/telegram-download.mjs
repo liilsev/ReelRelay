@@ -289,15 +289,15 @@ async function main() {
 
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
     const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`);
-    const stream = await registerTelegramArchive(archive);
-    let result = { id: null, playback: null, embed: null };
+    let stream = null;
     try {
-      result = await uploadToVcdn(filePath, title, filename);
+      stream = await registerTelegramArchive(archive);
     } catch (error) {
-      console.warn("Telegram archive saved; VCDN playback upload failed:", error.message);
+      console.warn("Telegram archive saved, but streaming registration failed:", error.message);
     }
+    // The Telegram vault is the only media storage. Do not upload a second
+    // copy to VCDN; ThunderGo serves this exact Telegram message.
     const lines = [`Telegram archive saved: ${title}`, archive.archive_url];
-    if (result.playback) lines.push(`VCDN playback: ${result.playback}`);
     if (stream?.player_url) lines.push(`ThunderGo player: ${stream.player_url}`);
     if (stream?.raw_url) lines.push(`ThunderGo stream: ${stream.raw_url}`);
     await editTelegram(statusId, lines.join("\n"));
