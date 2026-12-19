@@ -90,11 +90,20 @@ async function upload(file, title, filename) {
     body: JSON.stringify({ uploadId }),
   });
   if (!completeResponse.ok) await fail(completeResponse, "VCDN upload completion");
-  const video = await completeResponse.json();
-  const videoId = video.id || null;
+  const responseText = await completeResponse.text();
+  let payload;
+  try { payload = JSON.parse(responseText); }
+  catch { throw new Error("VCDN completion returned non-JSON response: " + responseText.slice(0, 500)); }
+  const video = payload?.data?.video || payload?.data || payload?.video || payload?.result || payload;
+  const videoId = video.id || video.video_id || video.videoId || payload.id || payload.video_id || payload.videoId || null;
   const playback = video.playback_url || video.playbackUrl ||
-    video.playback?.hls || (videoId ? `https://stream.vcdn.me/${videoId}/master.m3u8` : "");
-  if (!playback) throw new Error("VCDN completed the upload without returning a playback URL.");
+    video.playback?.hls || video.playback?.url ||
+    payload.playback_url || payload.playbackUrl || payload.playback?.hls ||
+    (videoId ? `https://stream.vcdn.me/${videoId}/master.m3u8` : "");
+  if (!playback) {
+    const safeSummary = JSON.stringify(payload).slice(0, 700);
+    throw new Error("VCDN completion response had no recognizable video ID or playback URL. Response: " + safeSummary);
+  }
   return playback;
 }
 
