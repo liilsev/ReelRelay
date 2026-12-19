@@ -74,7 +74,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*Pool, erro
 	}
 
 	// dispatcher must be initialized.
-	primary, err := startClient(ctx, cfg, log, cfg.BotToken, 0, false, p.stopped)
+	primary, err := startClient(ctx, cfg, log, cfg.BotToken, 0, cfg.DisableBot, p.stopped)
 	if err != nil {
 		return nil, fmt.Errorf("starting primary client: %w", err)
 	}
