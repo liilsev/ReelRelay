@@ -41,7 +41,7 @@ async function upload(file, title, filename) {
   const initResponse = await fetch(`${base}/api/v1/upload/init`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
-    body: JSON.stringify({ filename, title: title || filename }),
+    body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
   });
   if (!initResponse.ok) await fail(initResponse, "VCDN upload initialization");
   const init = await initResponse.json();
