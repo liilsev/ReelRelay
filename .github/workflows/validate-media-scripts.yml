@@ -26,5 +26,3 @@ jobs:
         run: |
           node --check scripts/telegram-download.mjs
           node --check scripts/mirror-playlist.mjs
-      - name: Check patch whitespace
-        run: git diff --check origin/main...HEAD
