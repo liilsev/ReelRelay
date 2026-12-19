@@ -14,7 +14,7 @@ on:
       quality:
         description: Video quality
         required: false
-        default: 720p
+        default: best
         type: choice
         options:
           - 480p
