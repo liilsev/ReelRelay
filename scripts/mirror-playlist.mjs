@@ -48,36 +48,27 @@ async function upload(file, title, filename) {
   const uploadId = init.upload_id || init.uploadId || init.id;
   if (!uploadId) throw new Error("VCDN initialization response did not include an upload_id.");
 
-  // Send bounded sequential requests to avoid Cloudflare's per-request body limit.
-  const chunkSize = 16 * 1024 * 1024;
-  let uploaded = 0;
-  let part = 0;
+  // Send the complete file in one request (no application-level chunking).
   await notify("Uploading video to VCDN: " + title);
-  while (uploaded < stat.size) {
-    const length = Math.min(chunkSize, stat.size - uploaded);
-    const end = uploaded + length - 1;
-    part += 1;
-    const response = await fetch(
-      `${base}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
-      {
-        method: "POST",
-        headers: headers({
-          "content-type": "application/octet-stream",
-          "content-length": String(length),
-        }),
-        body: fs.createReadStream(file, { start: uploaded, end }),
-        duplex: "half",
-        signal: AbortSignal.timeout(10 * 60 * 1000),
-      }
-    );
-    if (!response.ok) await fail(response, `VCDN upload chunk ${part}`);
-    uploaded += length;
-  }
+  const uploadResponse = await fetch(
+    `${base}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`,
+    {
+      method: "POST",
+      headers: headers({
+        "content-type": "application/octet-stream",
+        "content-length": String(stat.size),
+      }),
+      body: fs.createReadStream(file),
+      duplex: "half",
+      signal: AbortSignal.timeout(30 * 60 * 1000),
+    }
+  );
+  if (!uploadResponse.ok) await fail(uploadResponse, "VCDN file upload");
 
   const completeResponse = await fetch(`${base}/api/v1/upload/complete`, {
     method: "POST",
     headers: headers({ "content-type": "application/json" }),
-    body: JSON.stringify({ upload_id: uploadId }),
+    body: JSON.stringify({ uploadId }),
   });
   if (!completeResponse.ok) await fail(completeResponse, "VCDN upload completion");
   const responseText = await completeResponse.text();
