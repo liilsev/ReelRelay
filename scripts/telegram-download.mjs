@@ -49,7 +49,21 @@ function vcdnHeaders(extra = {}) {
 
 async function responseError(response, label) {
   const body = await response.text().catch(() => "");
-  throw new Error(`${label} failed (HTTP ${response.status}): ${body.slice(0, 250)}`);
+  throw new Error(label + " failed (HTTP " + response.status + "): " + body.slice(0, 250));
+}
+
+async function vcdnFetch(url, options, label, timeoutMs = 180000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error("request timed out")), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    const cause = error?.cause;
+    const detail = [error?.message, cause?.code, cause?.message].filter(Boolean).join(" / ");
+    throw new Error(label + " network request failed: " + (detail || "unknown fetch error"));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function uploadToVcdn(filePath, title, filename, onProgress = async () => {}) {
@@ -57,7 +71,8 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
   if (!stat.size) throw new Error("yt-dlp produced an empty file.");
 
   // VCDN REST upload: initialize, send bounded chunks, then complete.
-  const initResponse = await fetch(`${vcdnBase}/api/v1/upload/init`, {
+  await onProgress(0, stat.size, "Initializing VCDN upload…");
+  const initResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/init`, {
     method: "POST",
     headers: vcdnHeaders({ "content-type": "application/json" }),
     body: JSON.stringify({ filename, title: title || filename, size: stat.size }),
@@ -79,7 +94,8 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
       const buffer = Buffer.allocUnsafe(length);
       const { bytesRead } = await handle.read(buffer, 0, length, sent);
       if (!bytesRead) throw new Error("Unexpected end of file while reading upload chunk.");
-      const chunkResponse = await fetch(`${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`, {
+      await onProgress(sent, stat.size, `Sending chunk ${Math.floor(sent / chunkSize) + 1} / ${Math.ceil(stat.size / chunkSize)}…`);
+      const chunkResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/${encodeURIComponent(uploadId)}/chunk`, {
         method: "POST",
         headers: vcdnHeaders({ "content-type": "application/octet-stream" }),
         body: buffer.subarray(0, bytesRead),
@@ -98,7 +114,8 @@ async function uploadToVcdn(filePath, title, filename, onProgress = async () => 
     await handle.close();
   }
 
-  const completeResponse = await fetch(`${vcdnBase}/api/v1/upload/complete`, {
+  await onProgress(stat.size, stat.size, "Finalizing VCDN upload…");
+  const completeResponse = await vcdnFetch(`${vcdnBase}/api/v1/upload/complete`, {
     method: "POST",
     headers: vcdnHeaders({ "content-type": "application/json" }),
     body: JSON.stringify({ uploadId }),
@@ -213,7 +230,7 @@ async function main() {
     const filePath = path.join(dir, filename);
 
     await editTelegram(statusId, `✅ Download complete: ${title}\n☁️ Uploading to VCDN…`);
-    const result = await uploadToVcdn(filePath, title, filename, (sent, total) => editTelegram(statusId, `☁️ Uploading to VCDN: ${title}\\nProgress: ${Math.min(100, Math.floor(sent / total * 100))}%\\nTransferred: ${(sent / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`));
+    const result = await uploadToVcdn(filePath, title, filename, (sent, total, stage = "Uploading…") => editTelegram(statusId, `☁️ VCDN: ${title}\n${stage}\nProgress: ${Math.min(100, Math.floor(sent / total * 100))}%\nTransferred: ${(sent / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`));
     const lines = [`Uploaded to VCDN: ${title}`];
     if (result.playback) lines.push(`Playback: ${result.playback}`);
     if (result.embed) lines.push(`Embed: ${result.embed}`);
