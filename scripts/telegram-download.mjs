@@ -11,6 +11,8 @@ const contentCategory = process.env.CONTENT_CATEGORY || "other";
 const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
 const audioType = process.env.AUDIO_TYPE || "original";
 const subtitles = process.env.SUBTITLE_LANGUAGES || "none";
+const cookieData = process.env.YOUTUBE_COOKIES || "";
+const quality = process.env.QUALITY || "720p";
 
 async function telegram(text) {
   if (!botToken || !chatId) return null;
