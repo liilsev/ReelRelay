@@ -309,7 +309,7 @@ async function main() {
     catalog.videos = Array.isArray(catalog.videos) ? catalog.videos : [];
     catalog.videos = catalog.videos.filter(v => v.id !== String(result.id || metadata.id || title));
     catalog.videos.push({
-      id: String(result.id || metadata.id || title),
+      id: String(metadata.id || title),
       title,
       description: String(metadata.description || ""),
       thumbnail: metadata.thumbnail || null,
