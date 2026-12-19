@@ -68,7 +68,7 @@ jobs:
           AUDIO_TYPE: ${{ inputs.audio_type }}
           SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
           MAX_VIDEO_HEIGHT: ${{ vars.MAX_VIDEO_HEIGHT || '1080' }}
-          MIN_VIDEO_HEIGHT: ${{ vars.MIN_VIDEO_HEIGHT || '380' }}
+          MIN_VIDEO_HEIGHT: ${{ vars.MIN_VIDEO_HEIGHT || '360' }}
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           TELEGRAM_CHAT_ID: ${{ inputs.chat_id }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
