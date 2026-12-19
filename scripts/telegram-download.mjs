@@ -2,8 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { Transform } from "node:stream";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { uploadToTelegramStorage } from "./telegram-storage.mjs";
+const run = promisify(execFile);
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
 const vcdnBase = (process.env.VCDN_BASE_URL || "https://cdn.vcdn.me").replace(/\/+$/, "");
@@ -12,7 +14,19 @@ const audioLanguage = process.env.AUDIO_LANGUAGE || "other";
 const audioType = process.env.AUDIO_TYPE || "original";
 const subtitles = process.env.SUBTITLE_LANGUAGES || "none";
 const cookieData = process.env.YOUTUBE_COOKIES || "";
-const quality = process.env.QUALITY || "720p";
+const maxHeight = Math.max(380, Math.min(1080, Number(process.env.MAX_VIDEO_HEIGHT || 1080)));
+const minHeight = Math.max(144, Math.min(maxHeight, Number(process.env.MIN_VIDEO_HEIGHT || 380)));
+const format = `bv*[height<=${maxHeight}][height>=${minHeight}]+ba/b[height<=${maxHeight}][height>=${minHeight}]/bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]`;
+
+async function detectVideoHeight(filePath) {
+  try {
+    const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height", "-of", "csv=p=0", filePath], { timeout: 30000 });
+    const height = Number(String(stdout).trim());
+    return Number.isFinite(height) && height > 0 ? height : null;
+  } catch {
+    return null;
+  }
+}
 
 async function telegram(text) {
   if (!botToken || !chatId) return null;
@@ -161,8 +175,6 @@ async function main() {
     const metadata = JSON.parse(info.stdout);
     const title = String(metadata.title || metadata.fulltitle || "Untitled video").slice(0, 240);
     const outputTemplate = path.join(dir, "%(id)s.%(ext)s");
-    const maxHeight = quality === "360p" ? 360 : quality === "480p" ? 480 : 720;
-    const format = `bv*[height<=${maxHeight}]+ba/b[height<=${maxHeight}]`;
 
     const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
     await editTelegram(statusId, `⏳ Starting download: ${title}\nPreparing media source…`);
@@ -200,9 +212,12 @@ async function main() {
     const filePath = path.join(dir, safeTitle + extension);
     if (downloadedPath !== filePath) await fs.promises.rename(downloadedPath, filePath);
 
+    const actualHeight = await detectVideoHeight(filePath);
+    const actualQuality = actualHeight ? `${actualHeight}p` : "unknown";
+    console.log(`Selected range: ${maxHeight}p–${minHeight}p; detected output: ${actualQuality}`);
     console.log("Telegram upload filename:", path.basename(filePath));
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
-    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description: metadata.description, duration: metadata.duration, quality, audioLanguage, audioType, subtitles, source: url });
+    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description: metadata.description, duration: metadata.duration, quality: actualQuality, audioLanguage, audioType, subtitles, source: url });
     let stream = null;
     try {
       stream = await registerTelegramArchive(archive);
@@ -241,6 +256,7 @@ async function main() {
       archive_url: archive.archive_url,
       telegram_document_id: archive.document_id,
       category: contentCategory,
+      quality: actualQuality,
       audio_language: audioLanguage,
       audio_type: audioType,
       subtitles,
