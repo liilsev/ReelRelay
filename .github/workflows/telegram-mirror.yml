@@ -1,14 +1,30 @@
-name: ReelRelay Playlist Mirror
+name: ReelRelay Playlist Import
 
 on:
   workflow_dispatch:
     inputs:
       playlist_url:
-        description: Public YouTube playlist URL
+        description: Supported media playlist URL
         required: true
         type: string
       chat_id:
         description: Telegram chat ID
+        required: true
+        type: string
+      category:
+        description: Content category
+        required: true
+        type: string
+      audio_language:
+        description: Spoken audio language
+        required: true
+        type: string
+      audio_type:
+        description: Original or dubbed
+        required: true
+        type: string
+      subtitles:
+        description: Subtitle language selection
         required: true
         type: string
   schedule:
@@ -18,7 +34,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: reelrelay-playlist-mirror
+  group: reelrelay-playlist-import
   cancel-in-progress: false
 
 jobs:
@@ -35,12 +51,16 @@ jobs:
         env:
           PLAYLIST_URL: ${{ inputs.playlist_url }}
           CHAT_ID: ${{ inputs.chat_id }}
+          CONTENT_CATEGORY: ${{ inputs.category }}
+          AUDIO_LANGUAGE: ${{ inputs.audio_language }}
+          AUDIO_TYPE: ${{ inputs.audio_type }}
+          SUBTITLE_LANGUAGES: ${{ inputs.subtitles }}
         run: |
-          node -e 'const fs=require("fs"); const u=new URL(process.env.PLAYLIST_URL); if(!["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com"].includes(u.hostname)||!u.searchParams.has("list")) process.exit(2); fs.mkdirSync("data",{recursive:true}); fs.writeFileSync("data/mirror-config.json",JSON.stringify({playlist_url:u.toString(),chat_id:process.env.CHAT_ID},null,2)+"\n")'
+          node -e 'const fs=require("fs"); const u=new URL(process.env.PLAYLIST_URL); if(!["http:","https:"].includes(u.protocol)) process.exit(2); fs.mkdirSync("data",{recursive:true}); fs.writeFileSync("data/mirror-config.json",JSON.stringify({playlist_url:u.toString(),chat_id:process.env.CHAT_ID,category:process.env.CONTENT_CATEGORY,audio_language:process.env.AUDIO_LANGUAGE,audio_type:process.env.AUDIO_TYPE,subtitles:process.env.SUBTITLE_LANGUAGES},null,2)+"\n")'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/mirror-config.json
-          git commit -m "Configure ReelRelay playlist mirror" || true
+          git commit -m "Configure ReelRelay media playlist" || true
           git push
 
       - name: Load playlist settings
@@ -49,42 +69,41 @@ jobs:
           if [ ! -f data/mirror-config.json ]; then echo "No playlist configured yet."; exit 1; fi
           echo "chat_id=$(node -p 'require("./data/mirror-config.json").chat_id')" >> "$GITHUB_OUTPUT"
           echo "playlist_url=$(node -p 'require("./data/mirror-config.json").playlist_url')" >> "$GITHUB_OUTPUT"
+          echo "category=$(node -p 'require("./data/mirror-config.json").category || "other"')" >> "$GITHUB_OUTPUT"
+          echo "audio_language=$(node -p 'require("./data/mirror-config.json").audio_language || "other"')" >> "$GITHUB_OUTPUT"
+          echo "audio_type=$(node -p 'require("./data/mirror-config.json").audio_type || "original"')" >> "$GITHUB_OUTPUT"
+          echo "subtitles=$(node -p 'require("./data/mirror-config.json").subtitles || "none"')" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Deno for YouTube JavaScript challenges
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-
-      - name: Install media tools and yt-dlp challenge components
+      - name: Install media tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade 'yt-dlp[default]'
-          deno --version
-          yt-dlp --version
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Mirror new playlist videos
+      - name: Import playlist
         env:
           PLAYLIST_URL: ${{ steps.settings.outputs.playlist_url }}
           TELEGRAM_CHAT_ID: ${{ steps.settings.outputs.chat_id }}
+          CONTENT_CATEGORY: ${{ steps.settings.outputs.category }}
+          AUDIO_LANGUAGE: ${{ steps.settings.outputs.audio_language }}
+          AUDIO_TYPE: ${{ steps.settings.outputs.audio_type }}
+          SUBTITLE_LANGUAGES: ${{ steps.settings.outputs.subtitles }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           VCDN_API_KEY: ${{ secrets.VCDN_API_KEY }}
           VCDN_BASE_URL: ${{ secrets.VCDN_BASE_URL }}
-          MAX_NEW_PER_RUN: "10"
         run: node scripts/mirror-playlist.mjs
 
-      - name: Save mirror state
+      - name: Save catalog and import state
         if: always()
         run: |
-          if [ -f data/mirror-state.json ]; then
+          if [ -f data/mirror-state.json ] || [ -f data/catalog.json ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add data/mirror-state.json data/catalog.json
-            git commit -m "Update ReelRelay mirror state" || true
+            git commit -m "Update ReelRelay media catalog" || true
             git push
           fi
