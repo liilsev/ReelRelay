@@ -191,7 +191,7 @@ async function main() {
     const filePath = path.join(dir, filename);
 
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
-    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`);
+    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description: metadata.description, duration: metadata.duration, quality, audioLanguage, audioType, subtitles, source: url });
     let stream = null;
     try {
       stream = await registerTelegramArchive(archive);
