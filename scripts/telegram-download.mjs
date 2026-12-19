@@ -209,7 +209,7 @@ async function runYtDlp(args, options = {}) {
 
 
 async function registerTelegramArchive(archive) {
-  const bases = (process.env.REELRELAY_STREAM_URL || "").split(",").map(x => x.trim().replace(/\\/+$/, "")).filter(Boolean);
+  const bases = (process.env.REELRELAY_STREAM_URL || "").split(",").map(x => { let v = x.trim(); while (v.endsWith("/")) v = v.slice(0, -1); return v; }).filter(Boolean);
   const secret = process.env.REELRELAY_REGISTER_SECRET || "";
   if (!bases.length || !secret) {
     console.warn("ThunderGo streaming registration skipped: REELRELAY_STREAM_URL or REELRELAY_REGISTER_SECRET is missing.");
