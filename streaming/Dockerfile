@@ -2,9 +2,9 @@
 FROM golang:1.26-alpine AS builder
 ARG VERSION=dev
 WORKDIR /src
-COPY go.mod go.sum ./
+COPY streaming/go.mod streaming/go.sum ./
 RUN go mod download
-COPY . .
+COPY streaming/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -trimpath -ldflags="-s -w -X github.com/fyaz05/ThunderGo/internal/http.Version=${VERSION}" \
     -o /out/thundergo ./cmd/thundergo
