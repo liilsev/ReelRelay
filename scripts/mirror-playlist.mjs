@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { uploadToTelegramStorage } from "./telegram-storage.mjs";
+import { cleanVideoDescription } from "./description-cleaner.mjs";
 
 const run = promisify(execFile);
 const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -151,6 +152,14 @@ async function main() {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-video-"));
     try {
       await notify(`Mirroring ${video.position}/${entries.length}: ${video.title} (target ${maxHeight}p–${minHeight}p)`);
+      let fullMetadata = {};
+      try {
+        const details = await yt(["--no-playlist", "--dump-single-json", "--skip-download", "--ignore-no-formats-error", video.url], { timeout: 120000 });
+        fullMetadata = JSON.parse(details.stdout);
+      } catch (error) {
+        console.warn(`Could not fetch full description for ${video.title}: ${error?.message || error}`);
+      }
+      const description = cleanVideoDescription(fullMetadata.description || video.description);
       const output = path.join(dir, "%(title).200B.%(ext)s");
       await yt(["--no-playlist", "--no-warnings", "--no-progress", "-f", formatSelector, "--merge-output-format", "mp4", "-o", output, video.url], { timeout: 35 * 60 * 1000 });
       const files = await fs.promises.readdir(dir);
@@ -169,13 +178,13 @@ async function main() {
       if (originalPath !== titledPath) await fs.promises.rename(originalPath, titledPath);
       const actualHeight = await detectVideoHeight(titledPath);
       const actualQuality = actualHeight ? `${actualHeight}p` : "unknown";
-      const archive = await uploadToTelegramStorage(titledPath, video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description: video.description, duration: video.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, source: video.url });
+      const archive = await uploadToTelegramStorage(titledPath, video.title.slice(0, 240), `Source: ${video.url}`, { thumbnail: video.thumbnail, description, duration: video.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, source: video.url });
       let stream = null;
       try { stream = await registerTelegramArchive(archive); }
       catch (error) { console.warn("Telegram archive saved, but streaming registration failed:", error.message); }
       const playback = stream?.raw_url || null;
       state.uploaded = state.uploaded || {};
-      state.uploaded[video.id] = { title: video.title, description: video.description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, telegram_metadata_message_id: archive.metadata_message_id || null, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: actualQuality, media_type: mediaType, mirrored_at: new Date().toISOString() };
+      state.uploaded[video.id] = { title: video.title, description, thumbnail: video.thumbnail, duration: video.duration, channel: video.channel, position: video.position, playback_url: playback, player_url: stream?.player_url || null, direct_stream_url: stream?.raw_url || null, stream_urls: stream?.stream_urls || [], player_urls: stream?.player_urls || [], stream_provider: stream ? "thundergo" : null, stream_hash: stream?.hash || null, archive_provider: "telegram", telegram_channel_id: archive.channel_id, telegram_message_id: archive.message_id, telegram_metadata_message_id: archive.metadata_message_id || null, archive_url: archive.archive_url, telegram_document_id: archive.document_id, quality: actualQuality, media_type: mediaType, mirrored_at: new Date().toISOString() };
       await saveState();
       succeeded++;
       await notify(`Mirrored: ${video.title}${playback ? `\nPlayback: ${playback}` : ""}`);
@@ -203,7 +212,7 @@ async function main() {
   const catalogItems = entries.filter(video => state.uploaded?.[video.id]?.playback_url).map(video => {
     const saved = state.uploaded[video.id];
     return {
-      id: video.id, title: video.title, description: video.description || saved.description || "",
+      id: video.id, title: video.title, description: cleanVideoDescription(video.description || saved.description || ""),
       thumbnail: video.thumbnail || saved.thumbnail || null, duration: video.duration ?? saved.duration ?? null,
       channel: video.channel || saved.channel || "", playlist_position: video.position, youtube_url: video.url,
       playback_url: saved.playback_url, player_url: saved.player_url || null, direct_stream_url: saved.direct_stream_url || null, stream_urls: saved.stream_urls || [], player_urls: saved.player_urls || [], stream_provider: saved.stream_provider || null, stream_hash: saved.stream_hash || null, archive_provider: saved.archive_provider || "telegram", telegram_channel_id: saved.telegram_channel_id, telegram_message_id: saved.telegram_message_id, telegram_metadata_message_id: saved.telegram_metadata_message_id || null, archive_url: saved.archive_url, telegram_document_id: saved.telegram_document_id, quality: saved.quality || "best", mirrored_at: saved.mirrored_at || null,
