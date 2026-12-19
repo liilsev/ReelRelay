@@ -1,7 +1,32 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { TelegramClient } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
 
-export async function uploadToTelegramStorage(filePath, title, caption = "") {
+function formatDuration(value) {
+  if (!Number.isFinite(value) || value < 0) return "";
+  const seconds = Math.floor(value);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  return hours ? [hours, String(minutes).padStart(2, "0"), String(rest).padStart(2, "0")].join(":")
+    : [minutes, String(rest).padStart(2, "0")].join(":");
+}
+
+function buildInfoCaption(title, metadata = {}) {
+  const lines = [title];
+  if (metadata.duration != null && formatDuration(metadata.duration)) lines.push("Duration: " + formatDuration(metadata.duration));
+  if (metadata.quality) lines.push("Quality: " + metadata.quality);
+  if (metadata.audioLanguage) lines.push("Audio: " + metadata.audioLanguage);
+  if (metadata.audioType) lines.push("Audio type: " + metadata.audioType);
+  if (metadata.subtitles) lines.push("Subtitles: " + metadata.subtitles);
+  if (metadata.description) lines.push("", String(metadata.description).trim());
+  if (metadata.source) lines.push("", "Source: " + metadata.source);
+  return lines.join("\n").slice(0, 1024);
+}
+
+export async function uploadToTelegramStorage(filePath, title, caption = "", metadata = {}) {
   const apiId = Number(process.env.TELEGRAM_API_ID);
   const apiHash = process.env.TELEGRAM_API_HASH;
   const session = process.env.TELEGRAM_SESSION_STRING;
@@ -12,11 +37,10 @@ export async function uploadToTelegramStorage(filePath, title, caption = "") {
   const client = new TelegramClient(new StringSession(session), apiId, apiHash, {
     connectionRetries: 5, requestRetries: 5, timeout: 120000,
   });
+  let thumbnailDir;
   try {
     await client.connect();
     if (!await client.checkAuthorization()) throw new Error("Telegram MTProto session is not authorized; regenerate TELEGRAM_SESSION_STRING.");
-    // A private channel has no public username. Resolve it from the account's
-    // dialog list so the MTProto session has a cached InputPeer for the channel.
     let entity = null;
     const dialogs = await client.getDialogs({ limit: 500 });
     for (const dialog of dialogs) {
@@ -25,14 +49,37 @@ export async function uploadToTelegramStorage(filePath, title, caption = "") {
         break;
       }
     }
-    if (!entity) {
-      throw new Error("The archive channel was not found in this Telegram account's recent dialogs. Open the private channel in Telegram using the same account as the session, then retry.");
+    if (!entity) throw new Error("The archive channel was not found in this Telegram account's recent dialogs. Open the private channel in Telegram using the same account as the session, then retry.");
+
+    let thumbnailMessage = null;
+    if (metadata.thumbnail) {
+      try {
+        const response = await fetch(metadata.thumbnail, { signal: AbortSignal.timeout(20000) });
+        if (!response.ok) throw new Error("Thumbnail HTTP " + response.status);
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error("Thumbnail is empty or larger than 10 MB.");
+        thumbnailDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-thumb-"));
+        const contentType = response.headers.get("content-type") || "";
+        const ext = contentType.includes("png") ? ".png" : contentType.includes("webp") ? ".webp" : ".jpg";
+        const thumbnailPath = path.join(thumbnailDir, "thumbnail" + ext);
+        await fs.promises.writeFile(thumbnailPath, bytes);
+        thumbnailMessage = await client.sendFile(entity, {
+          file: thumbnailPath,
+          caption: buildInfoCaption(title, { ...metadata, source: metadata.source || caption.replace(/^Source:\s*/i, "") }),
+          forceDocument: false,
+          workers: 2,
+        });
+      } catch (error) {
+        console.warn("Thumbnail/info post failed; continuing with video upload:", error?.message || error);
+      }
     }
+
     const message = await client.sendFile(entity, {
       file: filePath,
-      caption: [title, caption].filter(Boolean).join("\\n").slice(0, 1024),
+      caption: [title, caption].filter(Boolean).join("\n").slice(0, 1024),
       forceDocument: true,
-      workers: 4,
+      replyTo: thumbnailMessage?.id,
+      workers: Math.max(1, Math.min(8, Number(process.env.TELEGRAM_UPLOAD_WORKERS || 4))),
       progressCallback: (sent, total) => {
         if (total > 0 && (sent >= total || Math.floor(sent / total * 10) !== Math.floor((sent - 1) / total * 10))) {
           console.log("Telegram archive upload: " + Math.floor(sent / total * 100) + "%");
@@ -42,10 +89,12 @@ export async function uploadToTelegramStorage(filePath, title, caption = "") {
     return {
       channel_id: String(channelId),
       message_id: Number(message.id),
+      thumbnail_message_id: thumbnailMessage ? Number(thumbnailMessage.id) : null,
       archive_url: "https://t.me/c/" + String(channelId).replace(/^-100/, "") + "/" + message.id,
       document_id: message.media?.document?.id?.toString?.() || null,
     };
   } finally {
+    if (thumbnailDir) await fs.promises.rm(thumbnailDir, { recursive: true, force: true });
     await client.destroy().catch(() => {});
   }
 }
