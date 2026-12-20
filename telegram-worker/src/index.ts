@@ -312,10 +312,10 @@ export default {
         if (isGoodShortEpisodePage(mediaUrl)) {
           const info = describeGoodShortEpisodePage(mediaUrl);
           await reply(env,message.chat.id,
-            "🔎 GoodShort episode link recognized.\\n" +
-            "Drama: " + info.title + "\\n" +
-            "Episode: " + info.episode + "\\n\\n" +
-            "I can identify the title and episode from the URL, but this link does not provide an authorized downloadable video file. GoodShort has not published a public download API that ReelRelay can use, and its terms prohibit unauthorized automated access.\\n\\n" +
+            "🔎 GoodShort episode link recognized.\n" +
+            "Drama: " + info.title + "\n" +
+            "Episode: " + info.episode + "\n\n" +
+            "I can identify the title and episode from the URL, but this link does not provide an authorized downloadable video file. GoodShort has not published a public download API that ReelRelay can use, and its terms prohibit unauthorized automated access.\n\n" +
             "No download was started. To continue, use a GoodShort-approved export/API or send an authorized direct MP4/M3U8 media URL. ReelRelay will not extract protected player streams or bypass DRM."
           );
           return new Response("OK");
