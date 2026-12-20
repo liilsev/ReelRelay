@@ -61,7 +61,6 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
       source: metadata.source || caption.replace(/^Source:\\s*/i, ""),
     });
 
-    let thumbnailDir;
     let thumbnailPath;
     if (metadata.thumbnail) {
       try {
