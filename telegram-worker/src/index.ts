@@ -78,6 +78,12 @@ async function dispatch(env: Env, workflow: string, inputs: Record<string,string
   });
   if (response.status !== 204) throw new Error(`GitHub workflow dispatch failed (${response.status}): ${(await response.text()).slice(0,300)}`);
 }
+function isMyDramaUrl(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase().replace(/\.$/, "");
+    return host === "my-drama.com" || host.endsWith(".my-drama.com");
+  } catch { return false; }
+}
 function safeMediaUrl(raw: string): string | null {
   // Telegram replies can include surrounding whitespace or punctuation copied
   // alongside a link. Extract the URL instead of requiring the whole message
@@ -276,6 +282,10 @@ export default {
       if (draft) {
         const mediaUrl=safeMediaUrl(text);
         if (!mediaUrl) { await reply(env,message.chat.id,"Please reply with a valid http:// or https:// media URL."); return new Response("OK"); }
+        if (isMyDramaUrl(mediaUrl)) {
+          await reply(env,message.chat.id,"🚫 MyDrama link detected. ReelRelay cannot download or extract episodes from MyDrama because its content is restricted to authorized streaming. If MyDrama provides an official download/export option or an authorized media URL, send that supported URL instead. Protected streams and DRM will not be bypassed.");
+          return new Response("OK");
+        }
         const inputs={url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
         const workflow = draft.kind==="video" ? "telegram-download.yml" : "telegram-mirror.yml";
         await dispatch(env,workflow,draft.kind==="video" ? inputs : {playlist_url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles});
