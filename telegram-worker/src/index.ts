@@ -87,8 +87,8 @@ function isMyDramaUrl(raw: string): boolean {
 function isGoodShortEpisodePage(raw: string): boolean {
   try {
     const url = new URL(raw);
-    const host = url.hostname.toLowerCase().replace(/^www\\./, "").replace(/\\.$/, "");
-    const directMedia = /\\.(mp4|m4v|mov|mkv|webm|m3u8|mpd)$/i.test(url.pathname);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+    const directMedia = /\.(mp4|m4v|mov|mkv|webm|m3u8|mpd)$/i.test(url.pathname);
     return (host === "goodshort.com" || host.endsWith(".goodshort.com")) && url.pathname.toLowerCase().includes("/episode/") && !directMedia;
   } catch { return false; }
 }
