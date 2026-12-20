@@ -5,6 +5,7 @@ export interface Env {
   GITHUB_REPO: string;
   ALLOWED_USER_ID: string;
   WEBHOOK_SECRET: string;
+  CATALOG_ADMIN_SECRET?: string;
 }
 
 type TelegramMessage = {
@@ -133,9 +134,61 @@ async function askUrl(env: Env, chatId: number, draft: Draft) {
     { reply_markup: { force_reply: true, selective: true } });
 }
 
+
+async function catalogAdmin(request: Request, env: Env): Promise<Response> {
+  const secret = env.CATALOG_ADMIN_SECRET || "";
+  if (!secret || request.headers.get("authorization") !== "Bearer " + secret) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+  const headers = {
+    accept: "application/vnd.github+json",
+    authorization: "Bearer " + env.GITHUB_TOKEN,
+    "x-github-api-version": "2022-11-28",
+    "user-agent": "ReelRelay-Catalog-Admin",
+  };
+  const endpoint = "https://api.github.com/repos/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO + "/contents/data/catalog.json?ref=main";
+  const current = await fetch(endpoint, { headers });
+  if (!current.ok) return Response.json({ error: "catalog_read_failed", status: current.status }, { status: 502 });
+  const file: any = await current.json();
+  const bytes = Uint8Array.from(atob(String(file.content || "").replace(/\n/g, "")), c => c.charCodeAt(0));
+  let catalog: any;
+  try { catalog = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { return Response.json({ error: "catalog_invalid" }, { status: 502 }); }
+  if (!Array.isArray(catalog.videos)) catalog.videos = [];
+  if (request.method === "GET") {
+    return Response.json({ total_videos: catalog.videos.length, videos: catalog.videos });
+  }
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  let body: any;
+  try { body = await request.json(); } catch { return Response.json({ error: "bad_json" }, { status: 400 }); }
+  if (body.action === "delete") {
+    const id = typeof body.id === "string" ? body.id : "";
+    if (!id) return Response.json({ error: "missing_id" }, { status: 400 });
+    const before = catalog.videos.length;
+    catalog.videos = catalog.videos.filter((video: any) => String(video?.id || "") !== id);
+    if (catalog.videos.length === before) return Response.json({ error: "not_found" }, { status: 404 });
+  } else if (body.action === "clear") {
+    catalog.videos = [];
+  } else {
+    return Response.json({ error: "unsupported_action" }, { status: 400 });
+  }
+  catalog.total_videos = catalog.videos.length;
+  catalog.generated_at = new Date().toISOString();
+  const raw = JSON.stringify(catalog, null, 2) + "\n";
+  const encoded = btoa(Array.from(new TextEncoder().encode(raw), b => String.fromCharCode(b)).join(""));
+  const put = await fetch(endpoint.split("?")[0], {
+    method: "PUT",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ message: "Admin: update ReelRelay catalog", content: encoded, sha: file.sha, branch: "main" }),
+  });
+  if (!put.ok) return Response.json({ error: "catalog_write_failed", status: put.status }, { status: 502 });
+  return Response.json({ ok: true, total_videos: catalog.videos.length });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/admin/catalog") return catalogAdmin(request, env);
     if (url.pathname === "/catalog" || url.pathname === "/catalog.json" || url.pathname === "/playlist.m3u" || url.pathname === "/playlist") {
       const isPlaylist = url.pathname === "/playlist.m3u" || url.pathname === "/playlist";
       const cors = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET, HEAD, OPTIONS",
