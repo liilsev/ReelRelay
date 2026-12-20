@@ -67,6 +67,9 @@ async function editTelegram(messageId, text) {
 function assertVideoUrl(raw) {
   const url = new URL(raw);
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "my-drama.com" || host.endsWith(".my-drama.com")) {
+    throw new Error("MyDrama links are recognized but cannot be downloaded by ReelRelay. Use an official download/export option or an authorized media URL; protected streams and DRM are not supported.");
+  }
   const id = host === "youtu.be"
     ? url.pathname.split("/").filter(Boolean)[0]
     : url.searchParams.get("v");
