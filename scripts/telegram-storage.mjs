@@ -16,6 +16,8 @@ function formatDuration(value) {
 
 function buildInfoCaption(title, metadata = {}) {
   const lines = [title];
+  // Keep the source video ID near the top for reliable downstream parsing.
+  if (metadata.videoId) lines.push("🆔 ID: " + metadata.videoId);
   if (metadata.year) lines.push("Year: " + metadata.year);
   if (metadata.mediaType) lines.push("Type: " + metadata.mediaType);
   if (metadata.category) lines.push("Genre: " + metadata.category);
@@ -58,6 +60,7 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
     // never send the poster as a separate reply (that made it look like a sticker).
     const infoCaption = buildInfoCaption(title, {
       ...metadata,
+      videoId: metadata.videoId || metadata.id || "",
       source: metadata.source || caption.replace(/^Source:\s*/i, ""),
     });
 
