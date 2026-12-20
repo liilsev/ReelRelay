@@ -24,7 +24,7 @@ type TelegramCallback = {
 type TelegramUpdate = { update_id: number; message?: TelegramMessage; callback_query?: TelegramCallback };
 
 type Draft = { kind: "video" | "playlist"; mediaType: string; category: string; language: string; audio: string; subtitles: string };
-const MEDIA_TYPES = [{t:"🎬 Movie",v:"Movie"},{t:"📺 Series",v:"Series"},{t:"🎌 Anime",v:"Anime"},{t:"📡 TV Show",v:"TV Show"},{t:"🎥 Documentary",v:"Documentary"},{t:"🎞️ Short Film",v:"Short Film"},{t:"🔥 Short Drama",v:"Short Drama"},{t:"🎵 Music Video",v:"Music Video"},{t:"📦 Other",v:"Other"}];
+const MEDIA_TYPES = [{t:"📺 VOD",v:"VOD"},{t:"🔥 Short drama",v:"Short drama"},{t:"🎬 Series short drama",v:"Series short drama"},{t:"🎵 Music",v:"Music"}];
 const CATEGORIES = [{t:"⚔️ Action",v:"Action"},{t:"🗺️ Adventure",v:"Adventure"},{t:"🎨 Animation",v:"Animation"},{t:"😂 Comedy",v:"Comedy"},{t:"🕵️ Crime",v:"Crime"},{t:"🎭 Drama",v:"Drama"},{t:"🧙 Fantasy",v:"Fantasy"},{t:"👻 Horror",v:"Horror"},{t:"🔍 Mystery",v:"Mystery"},{t:"💕 Romance",v:"Romance"},{t:"🚀 Sci-Fi",v:"Sci-Fi"},{t:"😱 Thriller",v:"Thriller"},{t:"⚔️ War",v:"War"},{t:"🤠 Western",v:"Western"},{t:"🎵 Musical",v:"Musical"},{t:"📚 Biography",v:"Biography"},{t:"🏛️ History",v:"History"},{t:"🏟️ Sport",v:"Sport"},{t:"🌍 Reality",v:"Reality"},{t:"🧩 Other",v:"Other"},{t:"➖ Not specified",v:"Not specified"}];
 const LANGUAGES = [{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🇹🇳 Tunisian Arabic",v:"tn"},{t:"🌍 Other language",v:"other"}];
 const SUBTITLES = [{t:"No subtitles",v:"none"},{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🌐 Multiple languages",v:"multi"},{t:"Other",v:"other"}];
