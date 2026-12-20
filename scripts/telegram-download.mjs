@@ -66,9 +66,9 @@ async function editTelegram(messageId, text) {
 
 function assertVideoUrl(raw) {
   const url = new URL(raw);
-  const host = url.hostname.toLowerCase().replace(/^www\\./, "");
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
   const pathname = url.pathname.toLowerCase();
-  const directMedia = /\\.(mp4|m4v|mov|mkv|webm|m3u8|mpd)$/i.test(pathname);
+  const directMedia = /\.(mp4|m4v|mov|mkv|webm|m3u8|mpd)$/i.test(pathname);
   if ((host === "my-drama.com" || host.endsWith(".my-drama.com")) && !directMedia) {
     throw new Error("MyDrama episode pages are not downloadable. An official, authorized direct media URL is accepted; protected streams and DRM are not supported.");
   }
@@ -185,7 +185,7 @@ async function main() {
       if (sourceKind === "youtube") throw error;
       console.warn("Direct media metadata unavailable; using URL filename:", error.message);
     }
-    const urlFilename = decodeURIComponent(path.basename(parsedUrl.pathname)).replace(/\\.[^.]+$/, "");
+    const urlFilename = decodeURIComponent(path.basename(parsedUrl.pathname)).replace(/\.[^.]+$/, "");
     const title = String(metadata.title || metadata.fulltitle || urlFilename || "Untitled video").slice(0, 240);
     const description = cleanVideoDescription(metadata.description);
     const outputTemplate = path.join(dir, "%(id)s.%(ext)s");
