@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-20T18:31:12.721Z",
+  "generated_at": "2026-12-20T22:06:27.115Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 1,
+  "total_videos": 2,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -40,6 +40,33 @@
       "subtitles": "ar",
       "source": "direct_url",
       "added_at": "2026-12-20T18:31:12.721Z"
+    },
+    {
+      "id": "UoGoUBld4ug",
+      "title": "🔥علقت في جزيرة مهجورة! بمهاراتي أصبحت ملكها والفتيات لا يستغنين عني!",
+      "description": "🔥 مرحبًا بكم في قناة دراما خارج النص! 🚀 هنا ستشاهدون أروع القصص وأكثرها إثارة! أشخاص عاديون يغيّرون مصيرهم ويصعدون من القاع إلى القمة، ليصلوا إلى أعلى درجات النجاح والسلطة! ✨💰 ثروة، انتقام، قوى خفية، وعودة منتصر! قصص حماسية تنتظركم، وكل حلقة مليئة بالمفاجآت والانقلابات الدرامية التي تأسر القلوب من البداية حتى النهاية! 🎬⚡🌟 اشتركوا الآن في قناة دراما خارج النص، وشاهدوا معًا كيف يتحوّل من كانوا محتقرين إلى أقوياء! #دراما_خارج_النص #مسلسلات_قصيرة #دراما #مسلسلات #انتقام #ثروة #دراما_آسيوية #مسلسلات_صينية #تشويق #غموض #رومانسية #قصص #مفاجآت #لا_يفوتك #جديد #رائج #ترند #دراما_جديدة\n【إشعار فني وسلامة】 +18 فقطدراما قصيرة خيالية أصلية (فئة فني – YouTube EDSA).القُصّر ممثلون محترفون/متطوعون تحت إشراف أولياء الأمور. يُرجى عدم التقليد.لأغراض سرد فني فقط. لا يتضمن أي سلوك خطير أو غير لائق.",
+      "thumbnail": "https://i.ytimg.com/vi/UoGoUBld4ug/maxresdefault.jpg",
+      "duration": 10290,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 208,
+      "archive_url": "https://t.me/c/5901890601/208",
+      "telegram_document_id": "5855157141714773184",
+      "media_type": "Short drama",
+      "category": "Drama",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "dubbed",
+      "subtitles": "ar",
+      "source": "direct_url",
+      "added_at": "2026-12-20T22:06:27.115Z"
     }
   ]
 }
