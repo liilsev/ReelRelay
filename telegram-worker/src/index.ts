@@ -97,15 +97,15 @@ function describeGoodShortEpisodePage(raw: string): { title: string; episode: st
   const url = new URL(raw);
   const parts = url.pathname.split("/").filter(Boolean);
   const episodePart = parts[parts.length - 1] || "";
-  const episodeMatch = episodePart.match(/^(\\d{1,4})-/);
+  const episodeMatch = episodePart.match(/^(\d{1,4})-/);
   const slug = parts.length >= 2 ? parts[parts.length - 2] : "Unknown drama";
   const title = decodeURIComponent(slug)
-    .replace(/-\\d{6,}$/, "")
+    .replace(/-\d{6,}$/, "")
     .replace(/[-_]+/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
-    .replace(/\\b\\w/g, c => c.toUpperCase()) || "Unknown drama";
-  return { title: title.slice(0, 180), episode: episodeMatch ? episodeMatch[1].replace(/^0+(?=\\d)/, "") : "unknown" };
+    .replace(/\b\w/g, c => c.toUpperCase()) || "Unknown drama";
+  return { title: title.slice(0, 180), episode: episodeMatch ? episodeMatch[1].replace(/^0+(?=\d)/, "") : "unknown" };
 }
 function safeMediaUrl(raw: string): string | null {
   // Telegram replies can include surrounding whitespace or punctuation copied
