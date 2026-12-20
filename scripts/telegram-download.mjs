@@ -70,6 +70,9 @@ function assertVideoUrl(raw) {
   if (host === "my-drama.com" || host.endsWith(".my-drama.com")) {
     throw new Error("MyDrama links are recognized but cannot be downloaded by ReelRelay. Use an official download/export option or an authorized media URL; protected streams and DRM are not supported.");
   }
+  if (host === "goodshort.com" || host.endsWith(".goodshort.com")) {
+    throw new Error("GoodShort links are recognized but this downloader has no authorized GoodShort integration. Use the official offline feature or an authorized media export URL; protected streams and DRM are not supported.");
+  }
   const id = host === "youtu.be"
     ? url.pathname.split("/").filter(Boolean)[0]
     : url.searchParams.get("v");
