@@ -54,12 +54,64 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
     }
     if (!entity) throw new Error("The archive channel was not found in this Telegram account's recent dialogs. Open the private channel in Telegram using the same account as the session, then retry.");
 
-    // Publish the actual video first. Its message ID remains the canonical
-    // archive/streaming ID used by ReelRelay's registration gateway.
+    // Publish one playable video post. Keep metadata in the video's caption;
+    // never send the poster as a separate reply (that made it look like a sticker).
+    const infoCaption = buildInfoCaption(title, {
+      ...metadata,
+      source: metadata.source || caption.replace(/^Source:\\s*/i, ""),
+    });
+
+    let thumbnailDir;
+    let thumbnailPath;
+    if (metadata.thumbnail) {
+      try {
+        const response = await fetch(metadata.thumbnail, { signal: AbortSignal.timeout(20000) });
+        if (!response.ok) throw new Error("Thumbnail HTTP " + response.status);
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (!bytes.length || bytes.length > 10 * 1024 * 1024) {
+          throw new Error("Thumbnail is empty or larger than 10 MB.");
+        }
+        thumbnailDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-thumb-"));
+        const inputPath = path.join(thumbnailDir, "source-thumbnail");
+        thumbnailPath = path.join(thumbnailDir, "thumbnail.jpg");
+        await fs.promises.writeFile(inputPath, bytes);
+
+        // Telegram video thumbnails must be JPEG and small. If conversion is
+        // unavailable or fails, the video still uploads without a thumbnail.
+        const { execFileSync } = await import("node:child_process");
+        let converted = false;
+        for (const quality of [6, 8, 10, 12]) {
+          try {
+            execFileSync("ffmpeg", [
+              "-y", "-v", "error", "-i", inputPath,
+              "-vf", "scale=320:320:force_original_aspect_ratio=decrease",
+              "-frames:v", "1", "-q:v", String(quality), thumbnailPath,
+            ], { stdio: "ignore" });
+            const stat = await fs.promises.stat(thumbnailPath);
+            if (stat.size > 0 && stat.size <= 200 * 1024) {
+              converted = true;
+              break;
+            }
+          } catch {
+            // Try a lower-quality encode before giving up on the thumbnail.
+          }
+        }
+        if (!converted) {
+          thumbnailPath = null;
+          console.warn("Could not create a Telegram-compatible JPEG thumbnail; uploading video without one.");
+        }
+      } catch (error) {
+        thumbnailPath = null;
+        console.warn("Thumbnail preparation failed; uploading video without a thumbnail:", error?.message || error);
+      }
+    }
+
     const message = await client.sendFile(entity, {
       file: filePath,
-      caption: [title, caption].filter(Boolean).join("\n").slice(0, 1024),
-      forceDocument: true,
+      caption: infoCaption,
+      forceDocument: false,
+      supportsStreaming: true,
+      ...(thumbnailPath ? { thumb: thumbnailPath } : {}),
       workers: Math.max(1, Math.min(8, Number(process.env.TELEGRAM_UPLOAD_WORKERS || 4))),
       progressCallback: (sent, total) => {
         if (total > 0 && (sent >= total || Math.floor(sent / total * 10) !== Math.floor((sent - 1) / total * 10))) {
@@ -67,43 +119,6 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
         }
       },
     });
-
-    // Post metadata as a direct reply to the video, optionally with its poster.
-    // If poster retrieval/upload fails, keep the metadata by posting plain text.
-    const infoCaption = buildInfoCaption(title, {
-      ...metadata,
-      source: metadata.source || caption.replace(/^Source:\s*/i, ""),
-    });
-    let metadataMessage = null;
-    if (metadata.thumbnail) {
-      try {
-        const response = await fetch(metadata.thumbnail, { signal: AbortSignal.timeout(20000) });
-        if (!response.ok) throw new Error("Thumbnail HTTP " + response.status);
-        const bytes = Buffer.from(await response.arrayBuffer());
-        if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error("Thumbnail is empty or larger than 10 MB.");
-        thumbnailDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-thumb-"));
-        const contentType = response.headers.get("content-type") || "";
-        const ext = contentType.includes("png") ? ".png" : contentType.includes("webp") ? ".webp" : ".jpg";
-        const thumbnailPath = path.join(thumbnailDir, "thumbnail" + ext);
-        await fs.promises.writeFile(thumbnailPath, bytes);
-        metadataMessage = await client.sendFile(entity, {
-          file: thumbnailPath,
-          caption: infoCaption,
-          forceDocument: false,
-          replyTo: message.id,
-          workers: 2,
-        });
-      } catch (error) {
-        console.warn("Poster reply failed; falling back to a text metadata reply:", error?.message || error);
-      }
-    }
-    if (!metadataMessage) {
-      metadataMessage = await client.sendMessage(entity, {
-        message: infoCaption,
-        replyTo: message.id,
-        linkPreview: false,
-      });
-    }
 
     return {
       channel_id: String(channelId),
