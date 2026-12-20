@@ -92,6 +92,21 @@ function isGoodShortEpisodePage(raw: string): boolean {
     return (host === "goodshort.com" || host.endsWith(".goodshort.com")) && url.pathname.toLowerCase().includes("/episode/") && !directMedia;
   } catch { return false; }
 }
+
+function describeGoodShortEpisodePage(raw: string): { title: string; episode: string } {
+  const url = new URL(raw);
+  const parts = url.pathname.split("/").filter(Boolean);
+  const episodePart = parts[parts.length - 1] || "";
+  const episodeMatch = episodePart.match(/^(\\d{1,4})-/);
+  const slug = parts.length >= 2 ? parts[parts.length - 2] : "Unknown drama";
+  const title = decodeURIComponent(slug)
+    .replace(/-\\d{6,}$/, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .replace(/\\b\\w/g, c => c.toUpperCase()) || "Unknown drama";
+  return { title: title.slice(0, 180), episode: episodeMatch ? episodeMatch[1].replace(/^0+(?=\\d)/, "") : "unknown" };
+}
 function safeMediaUrl(raw: string): string | null {
   // Telegram replies can include surrounding whitespace or punctuation copied
   // alongside a link. Extract the URL instead of requiring the whole message
@@ -295,7 +310,14 @@ export default {
           return new Response("OK");
         }
         if (isGoodShortEpisodePage(mediaUrl)) {
-          await reply(env,message.chat.id,"🚫 That's a GoodShort episode page, not a direct download URL. Send an authorized direct MP4/M3U8 media link instead. ReelRelay will not extract protected player streams or bypass DRM.");
+          const info = describeGoodShortEpisodePage(mediaUrl);
+          await reply(env,message.chat.id,
+            "🔎 GoodShort episode link recognized.\\n" +
+            "Drama: " + info.title + "\\n" +
+            "Episode: " + info.episode + "\\n\\n" +
+            "I can identify the title and episode from the URL, but this link does not provide an authorized downloadable video file. GoodShort has not published a public download API that ReelRelay can use, and its terms prohibit unauthorized automated access.\\n\\n" +
+            "No download was started. To continue, use a GoodShort-approved export/API or send an authorized direct MP4/M3U8 media URL. ReelRelay will not extract protected player streams or bypass DRM."
+          );
           return new Response("OK");
         }
         const inputs={url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
