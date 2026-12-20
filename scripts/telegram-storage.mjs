@@ -58,7 +58,7 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
     // never send the poster as a separate reply (that made it look like a sticker).
     const infoCaption = buildInfoCaption(title, {
       ...metadata,
-      source: metadata.source || caption.replace(/^Source:\\s*/i, ""),
+      source: metadata.source || caption.replace(/^Source:\s*/i, ""),
     });
 
     let thumbnailPath;
