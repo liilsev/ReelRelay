@@ -122,7 +122,7 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
     return {
       channel_id: String(channelId),
       message_id: Number(message.id),
-      metadata_message_id: metadataMessage ? Number(metadataMessage.id) : null,
+      metadata_message_id: null,
       archive_url: "https://t.me/c/" + String(channelId).replace(/^-100/, "") + "/" + message.id,
       document_id: message.media?.document?.id?.toString?.() || null,
     };
