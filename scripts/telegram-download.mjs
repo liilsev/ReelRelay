@@ -220,7 +220,7 @@ async function main() {
     console.log(`Selected range: ${maxHeight}p–${minHeight}p; detected output: ${actualQuality}`);
     console.log("Telegram upload filename:", path.basename(filePath));
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
-    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, source: url });
+    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, videoId: String(metadata.id || ""), source: url });
     let stream = null;
     try {
       stream = await registerTelegramArchive(archive);
