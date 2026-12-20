@@ -84,6 +84,12 @@ function isMyDramaUrl(raw: string): boolean {
     return host === "my-drama.com" || host.endsWith(".my-drama.com");
   } catch { return false; }
 }
+function isGoodShortUrl(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+    return host === "goodshort.com" || host.endsWith(".goodshort.com");
+  } catch { return false; }
+}
 function safeMediaUrl(raw: string): string | null {
   // Telegram replies can include surrounding whitespace or punctuation copied
   // alongside a link. Extract the URL instead of requiring the whole message
@@ -284,6 +290,10 @@ export default {
         if (!mediaUrl) { await reply(env,message.chat.id,"Please reply with a valid http:// or https:// media URL."); return new Response("OK"); }
         if (isMyDramaUrl(mediaUrl)) {
           await reply(env,message.chat.id,"🚫 MyDrama link detected. ReelRelay cannot download or extract episodes from MyDrama because its content is restricted to authorized streaming. If MyDrama provides an official download/export option or an authorized media URL, send that supported URL instead. Protected streams and DRM will not be bypassed.");
+          return new Response("OK");
+        }
+        if (isGoodShortUrl(mediaUrl)) {
+          await reply(env,message.chat.id,"🚫 GoodShort link detected. ReelRelay does not have an authorized GoodShort download/API integration. Use GoodShort's official offline feature, or send a media URL that GoodShort has explicitly authorized for export. Protected streams and DRM will not be bypassed.");
           return new Response("OK");
         }
         const inputs={url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
