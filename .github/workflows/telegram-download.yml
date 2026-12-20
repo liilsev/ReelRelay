@@ -16,15 +16,10 @@ on:
         required: true
         type: choice
         options:
-          - Movie
-          - Series
-          - Anime
-          - TV Show
-          - Documentary
-          - Short Film
-          - Short Drama
-          - Music Video
-          - Other
+          - VOD
+          - Short drama
+          - Series short drama
+          - Music
       category:
         description: Content category
         required: true
