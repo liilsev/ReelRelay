@@ -66,20 +66,19 @@ async function editTelegram(messageId, text) {
 
 function assertVideoUrl(raw) {
   const url = new URL(raw);
-  const host = url.hostname.toLowerCase().replace(/^www\./, "");
-  if (host === "my-drama.com" || host.endsWith(".my-drama.com")) {
-    throw new Error("MyDrama links are recognized but cannot be downloaded by ReelRelay. Use an official download/export option or an authorized media URL; protected streams and DRM are not supported.");
+  const host = url.hostname.toLowerCase().replace(/^www\\./, "");
+  const pathname = url.pathname.toLowerCase();
+  const directMedia = /\\.(mp4|m4v|mov|mkv|webm|m3u8|mpd)$/i.test(pathname);
+  if ((host === "my-drama.com" || host.endsWith(".my-drama.com")) && !directMedia) {
+    throw new Error("MyDrama episode pages are not downloadable. An official, authorized direct media URL is accepted; protected streams and DRM are not supported.");
   }
-  if (host === "goodshort.com" || host.endsWith(".goodshort.com")) {
-    throw new Error("GoodShort links are recognized but this downloader has no authorized GoodShort integration. Use the official offline feature or an authorized media export URL; protected streams and DRM are not supported.");
+  if ((host === "goodshort.com" || host.endsWith(".goodshort.com")) && !directMedia) {
+    throw new Error("GoodShort episode pages cannot be extracted. Send an authorized direct MP4/M3U8 download URL instead; protected streams and DRM are not supported.");
   }
-  const id = host === "youtu.be"
-    ? url.pathname.split("/").filter(Boolean)[0]
-    : url.searchParams.get("v");
-  if (!["youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"].includes(host) ||
-      !/^[A-Za-z0-9_-]{11}$/.test(id || "")) {
-    throw new Error("Only a valid YouTube video URL is accepted by this first bot version.");
-  }
+  const id = host === "youtu.be" ? url.pathname.split("/").filter(Boolean)[0] : url.searchParams.get("v");
+  const isYouTube = ["youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"].includes(host) && /^[A-Za-z0-9_-]{11}$/.test(id || "");
+  if (!isYouTube && !directMedia) throw new Error("Unsupported URL. Send a YouTube video link or a direct MP4, M3U8/HLS, MPD/DASH, MOV, MKV or WebM media URL.");
+  return isYouTube ? "youtube" : "direct";
 }
 
 async function runYtDlp(args, options = {}) {
@@ -168,24 +167,30 @@ async function main() {
   if (!url || !botToken || !chatId) throw new Error("Missing media URL or Telegram notification settings.");
   const parsedUrl = new URL(url);
   if (!["http:","https:"].includes(parsedUrl.protocol)) throw new Error("Only HTTP(S) media URLs are supported.");
+  const sourceKind = assertVideoUrl(url);
 
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "reelrelay-"));
   try {
-    const statusId = await telegram("⏳ ReelRelay job started.\nFetching YouTube video information…");
+    const statusId = await telegram(sourceKind === "youtube" ? "⏳ ReelRelay job started.\nFetching YouTube video information…" : "⏳ ReelRelay job started.\nChecking direct media URL…");
     const common = ["--no-playlist", "--js-runtimes", "deno"];
     // YouTube currently breaks the tv_downgraded client for some cookie sessions.
     // Keep the normal client set and add web_embedded as the supported fallback.
     if (cookieData) common.push("--extractor-args", "youtube:player_client=default,-web_embedded");
     common.push("--remote-components", "ejs:github");
-    const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], {
-      maxBuffer: 8 * 1024 * 1024, timeout: 120000,
-    });
-    const metadata = JSON.parse(info.stdout);
-    const title = String(metadata.title || metadata.fulltitle || "Untitled video").slice(0, 240);
+    let metadata = {};
+    try {
+      const info = await runYtDlp([...common, "--dump-single-json", "--skip-download", "--ignore-no-formats-error", url], { maxBuffer: 8 * 1024 * 1024, timeout: 120000 });
+      metadata = JSON.parse(info.stdout);
+    } catch (error) {
+      if (sourceKind === "youtube") throw error;
+      console.warn("Direct media metadata unavailable; using URL filename:", error.message);
+    }
+    const urlFilename = decodeURIComponent(path.basename(parsedUrl.pathname)).replace(/\\.[^.]+$/, "");
+    const title = String(metadata.title || metadata.fulltitle || urlFilename || "Untitled video").slice(0, 240);
     const description = cleanVideoDescription(metadata.description);
     const outputTemplate = path.join(dir, "%(id)s.%(ext)s");
 
-    const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", "-f", format, "--merge-output-format", "mp4", "-o", outputTemplate, url];
+    const args = [...common, "--newline", "--progress", "--progress-template", "download:RR_PROGRESS:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._speed_str)s|%(progress._eta_str)s", ...(sourceKind === "youtube" ? ["-f", format] : ["-f", "bv*+ba/b"]), "--merge-output-format", "mp4", "-o", outputTemplate, url];
     await editTelegram(statusId, `⏳ Starting download: ${title}\nPreparing media source…`);
     try {
       await runYtDlp(args, { maxBuffer: 4 * 1024 * 1024, timeout: 35 * 60 * 1000, onProgress: p => editTelegram(statusId, `📥 Downloading: ${title}\nProgress: ${p.percent}\nSize: ${p.downloaded}${p.total ? ` / ${p.total}` : ""}\nSpeed: ${p.speed || "—"}\nETA: ${p.eta || "—"}`) });
@@ -206,7 +211,7 @@ async function main() {
       throw new Error(`${original}${detail ? `\n\nMedia format diagnostic:\n${detail}` : "\nFormat diagnostic returned no details."}`);
     }
 
-    const files = (await fs.promises.readdir(dir)).filter((name) => /\.(mp4|mkv|webm|m4a|mp3)$/i.test(name));
+    const files = (await fs.promises.readdir(dir)).filter((name) => /\.(mp4|mkv|webm|m4a|mp3|mov)$/i.test(name));
     if (!files.length) throw new Error("yt-dlp finished but no media file was found.");
     const filename = files[0];
     const downloadedPath = path.join(dir, filename);
@@ -226,7 +231,7 @@ async function main() {
     console.log(`Selected range: ${maxHeight}p–${minHeight}p; detected output: ${actualQuality}`);
     console.log("Telegram upload filename:", path.basename(filePath));
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
-    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, videoId: String(metadata.id || ""), source: url });
+    const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, videoId: String(metadata.id || title), source: url });
     let stream = null;
     try {
       stream = await registerTelegramArchive(archive);
