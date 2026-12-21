@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - "scripts/**"
+      - "telegram-worker/**"
       - ".github/workflows/validate-media-scripts.yml"
 
 permissions:
