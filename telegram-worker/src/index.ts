@@ -408,6 +408,46 @@ export default {
         await reply(env,message.chat.id,"This is a private ReelRelay bot. Access is not enabled for this account.");
         return new Response("OK");
       }
+      if (text.startsWith("GOAT_REELRELAY")) {
+        const mediaUrl = safeMediaUrl(text);
+        if (!mediaUrl) {
+          await reply(env, message.chat.id, "GOAT Browser shared this page, but I couldn't find a valid HTTP(S) URL.");
+          return new Response("OK");
+        }
+        if (isMyDramaUrl(mediaUrl)) {
+          await reply(env, message.chat.id, "🚫 This source is not supported for automated extraction. Use an official export or an authorized direct media URL. ReelRelay will not bypass DRM or protected streaming.");
+          return new Response("OK");
+        }
+        if (isGoodShortEpisodePage(mediaUrl)) {
+          const info = describeGoodShortEpisodePage(mediaUrl);
+          await reply(env, message.chat.id,
+            "🔎 GoodShort page received from GOAT Browser.\\n" +
+            "Drama: " + info.title + "\\n" +
+            "Episode: " + info.episode + "\\n\\n" +
+            "This page can be identified, but ReelRelay cannot extract its protected player stream. Use an official export or an authorized media URL."
+          );
+          return new Response("OK");
+        }
+        const title = text.match(/^Title:\\s*(.+)$/m)?.[1]?.trim().slice(0, 240) || "Shared from GOAT Browser";
+        const inputs = {
+          url: mediaUrl,
+          chat_id: String(message.chat.id),
+          media_type: "VOD",
+          category: "Other",
+          audio_language: "other",
+          audio_type: "original",
+          subtitles: "none",
+        };
+        const queuedAt = Math.floor(Date.now() / 1000);
+        await dispatch(env, "telegram-download.yml", inputs);
+        await reply(env, message.chat.id,
+          "📥 Received from GOAT Browser\\nTitle: " + title +
+          "\\nType: VOD (automatic first-pass)\\nSource: " + new URL(mediaUrl).hostname +
+          "\\n\\nQueued for ReelRelay. Use /add for the full media-type, category, audio, and subtitle wizard on future imports.",
+          { reply_markup: keyboard([[{ text: "🛑 Cancel this job", data: `rr|cancel|telegram-download.yml|${queuedAt}` }]]) }
+        );
+        return new Response("OK");
+      }
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
       if (draft) {
         const mediaUrl=safeMediaUrl(text);
