@@ -135,9 +135,9 @@ async function askMediaType(env: Env, chatId: number, kind: Draft["kind"]) {
 function genreMask(selected: number[]) {
   return selected.reduce((mask, index) => mask | (1 << index), 0).toString(36);
 }
-function genresFromMask(raw: string) {
+function genresFromMask(raw: string): number[] {
   const mask = parseInt(raw || "0", 36) || 0;
-  return CATEGORIES.filter((_, index) => (mask & (1 << index)) !== 0).map(item => item.v);
+  return CATEGORIES.flatMap((_, index) => (mask & (1 << index)) !== 0 ? [index] : []);
 }
 async function askGenres(env: Env, chatId: number, kind: Draft["kind"], mediaType: string, selected: number[] = []) {
   const mask = genreMask(selected);
@@ -390,9 +390,9 @@ export default {
           }
         }
         else if (p[1]==="genreDone") {
-          const genres=genresFromMask(p[4]);
-          if (!genres.length) await askGenres(env,chatId,p[2] as Draft["kind"],decodeURIComponent(p[3]||"Other"));
-          else await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:genres.join(", "),language:"",audio:"",subtitles:""});
+          const selected=genresFromMask(p[4]);
+          if (!selected.length) await askGenres(env,chatId,p[2] as Draft["kind"],decodeURIComponent(p[3]||"Other"));
+          else await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:selected.map(index => CATEGORIES[index].v).join(", "),language:"",audio:"",subtitles:""});
         }
         else if (p[1]==="cat") await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:"",audio:"",subtitles:""});
         else if (p[1]==="lang") await askAudioType(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:p[5],audio:"",subtitles:""});
