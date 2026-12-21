@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "scripts/**"
+      - "telegram-worker/**"
       - ".github/workflows/validate-media-scripts.yml"
   pull_request:
     paths:
@@ -27,3 +28,5 @@ jobs:
           node --check scripts/telegram-download.mjs
           node --check scripts/mirror-playlist.mjs
           node --check scripts/telegram-storage.mjs
+      - name: Type-check Telegram worker
+        run: npx --yes --package typescript tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM --skipLibCheck telegram-worker/src/index.ts
