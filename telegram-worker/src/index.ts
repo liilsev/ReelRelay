@@ -135,9 +135,9 @@ async function askMediaType(env: Env, chatId: number, kind: Draft["kind"]) {
 function genreMask(selected: number[]) {
   return selected.reduce((mask, index) => mask | (1 << index), 0).toString(36);
 }
-function genresFromMask(raw: string) {
+function genresFromMask(raw: string): number[] {
   const mask = parseInt(raw || "0", 36) || 0;
-  return CATEGORIES.filter((_, index) => (mask & (1 << index)) !== 0).map(item => item.v);
+  return CATEGORIES.flatMap((_, index) => (mask & (1 << index)) !== 0 ? [index] : []);
 }
 async function askGenres(env: Env, chatId: number, kind: Draft["kind"], mediaType: string, selected: number[] = []) {
   const mask = genreMask(selected);
@@ -390,9 +390,9 @@ export default {
           }
         }
         else if (p[1]==="genreDone") {
-          const genres=genresFromMask(p[4]);
-          if (!genres.length) await askGenres(env,chatId,p[2] as Draft["kind"],decodeURIComponent(p[3]||"Other"));
-          else await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:genres.join(", "),language:"",audio:"",subtitles:""});
+          const selected=genresFromMask(p[4]);
+          if (!selected.length) await askGenres(env,chatId,p[2] as Draft["kind"],decodeURIComponent(p[3]||"Other"));
+          else await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:selected.map(index => CATEGORIES[index].v).join(", "),language:"",audio:"",subtitles:""});
         }
         else if (p[1]==="cat") await askLanguage(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:"",audio:"",subtitles:""});
         else if (p[1]==="lang") await askAudioType(env,chatId,{kind:p[2] as Draft["kind"],mediaType:decodeURIComponent(p[3]||"Other"),category:p[4],language:p[5],audio:"",subtitles:""});
@@ -406,6 +406,47 @@ export default {
       if (!message || !text) return new Response("OK");
       if (message.chat.type!=="private" || String(message.from?.id||"")!==env.ALLOWED_USER_ID) {
         await reply(env,message.chat.id,"This is a private ReelRelay bot. Access is not enabled for this account.");
+        return new Response("OK");
+      }
+      // GOAT Browser shares a title and page URL as a single Telegram text payload.
+      if (text.startsWith("GOAT_REELRELAY")) {
+        const mediaUrl = safeMediaUrl(text);
+        if (!mediaUrl) {
+          await reply(env, message.chat.id, "GOAT Browser shared this page, but I couldn't find a valid HTTP(S) URL.");
+          return new Response("OK");
+        }
+        if (isMyDramaUrl(mediaUrl)) {
+          await reply(env, message.chat.id, "🚫 This source is not supported for automated extraction. Use an official export or an authorized direct media URL. ReelRelay will not bypass DRM or protected streaming.");
+          return new Response("OK");
+        }
+        if (isGoodShortEpisodePage(mediaUrl)) {
+          const info = describeGoodShortEpisodePage(mediaUrl);
+          await reply(env, message.chat.id,
+            "🔎 GoodShort page received from GOAT Browser.\n" +
+            "Drama: " + info.title + "\n" +
+            "Episode: " + info.episode + "\n\n" +
+            "This page can be identified, but ReelRelay cannot extract its protected player stream. Use an official export or an authorized media URL."
+          );
+          return new Response("OK");
+        }
+        const title = text.match(/^Title:\s*(.+)$/m)?.[1]?.trim().slice(0, 240) || "Shared from GOAT Browser";
+        const inputs = {
+          url: mediaUrl,
+          chat_id: String(message.chat.id),
+          media_type: "VOD",
+          category: "Other",
+          audio_language: "other",
+          audio_type: "original",
+          subtitles: "none",
+        };
+        const queuedAt = Math.floor(Date.now() / 1000);
+        await dispatch(env, "telegram-download.yml", inputs);
+        await reply(env, message.chat.id,
+          "📥 Received from GOAT Browser\nTitle: " + title +
+          "\nType: VOD (automatic first-pass)\nSource: " + new URL(mediaUrl).hostname +
+          "\n\nQueued for ReelRelay. Use /add for the full media-type, category, audio, and subtitle wizard on future imports.",
+          { reply_markup: keyboard([[{ text: "🛑 Cancel this job", data: `rr|cancel|telegram-download.yml|${queuedAt}` }]]) }
+        );
         return new Response("OK");
       }
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
