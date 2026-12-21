@@ -408,6 +408,7 @@ export default {
         await reply(env,message.chat.id,"This is a private ReelRelay bot. Access is not enabled for this account.");
         return new Response("OK");
       }
+      // GOAT Browser shares a title and page URL as a single Telegram text payload.
       if (text.startsWith("GOAT_REELRELAY")) {
         const mediaUrl = safeMediaUrl(text);
         if (!mediaUrl) {
