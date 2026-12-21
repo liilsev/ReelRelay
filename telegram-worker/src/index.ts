@@ -6,6 +6,7 @@ export interface Env {
   ALLOWED_USER_ID: string;
   WEBHOOK_SECRET: string;
   CATALOG_ADMIN_SECRET?: string;
+  CANDY_API_SECRET?: string;
 }
 
 type TelegramMessage = {
@@ -214,9 +215,115 @@ async function catalogAdmin(request: Request, env: Env): Promise<Response> {
   return Response.json({ ok: true, total_videos: catalog.videos.length });
 }
 
+
+async function candyDramasApi(request: Request, env: Env): Promise<Response> {
+  const cors = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type",
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+  };
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (request.method !== "GET" && request.method !== "POST") {
+    return Response.json({ error: "method_not_allowed" }, { status: 405, headers: cors });
+  }
+  const secret = env.CANDY_API_SECRET || "";
+  if (!secret || request.headers.get("authorization") !== "Bearer " + secret) {
+    return Response.json({ error: "unauthorized" }, { status: 401, headers: cors });
+  }
+  const headers = {
+    accept: "application/vnd.github+json",
+    authorization: "Bearer " + env.GITHUB_TOKEN,
+    "x-github-api-version": "2022-11-28",
+    "user-agent": "ReelRelay-Candy-Bridge",
+  };
+  const endpoint = "https://api.github.com/repos/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO + "/contents/data/dramas.json?ref=main";
+  const current = await fetch(endpoint, { headers });
+  if (!current.ok) return Response.json({ error: "dramas_read_failed", status: current.status }, { status: 502, headers: cors });
+  const file: any = await current.json();
+  const bytes = Uint8Array.from(atob(String(file.content || "").replace(/\n/g, "")), c => c.charCodeAt(0));
+  let catalog: any;
+  try { catalog = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { return Response.json({ error: "dramas_catalog_invalid" }, { status: 502, headers: cors }); }
+  if (!Array.isArray(catalog.dramas)) catalog.dramas = [];
+  if (request.method === "GET") {
+    return Response.json({ version: catalog.version || 1, total_dramas: catalog.dramas.length, dramas: catalog.dramas }, { headers: cors });
+  }
+  let body: any;
+  try { body = await request.json(); } catch { return Response.json({ error: "bad_json" }, { status: 400, headers: cors }); }
+  if (!body || body.action !== "upsert" || !body.drama || typeof body.drama !== "object") {
+    return Response.json({ error: "unsupported_action" }, { status: 400, headers: cors });
+  }
+  const input = body.drama;
+  const cleanText = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
+  const id = cleanText(input.id, 120);
+  const title = cleanText(input.title, 240);
+  const sourceUrl = cleanText(input.source_url, 2048);
+  if (!id || !title || !sourceUrl) return Response.json({ error: "id_title_and_source_url_required" }, { status: 400, headers: cors });
+  let parsedSource: URL;
+  try { parsedSource = new URL(sourceUrl); } catch { return Response.json({ error: "invalid_source_url" }, { status: 400, headers: cors }); }
+  if (!["http:", "https:"].includes(parsedSource.protocol) || parsedSource.username || parsedSource.password) {
+    return Response.json({ error: "invalid_source_url" }, { status: 400, headers: cors });
+  }
+  const safeOptionalUrl = (value: unknown) => {
+    const raw = cleanText(value, 2048);
+    if (!raw) return "";
+    try { const u = new URL(raw); return ["http:", "https:"].includes(u.protocol) && !u.username && !u.password ? u.toString() : ""; }
+    catch { return ""; }
+  };
+  const episodes = Array.isArray(input.episodes) ? input.episodes.slice(0, 2000).map((episode: any) => ({
+    number: Math.max(0, Math.floor(Number(episode?.number) || 0)),
+    title: cleanText(episode?.title, 240),
+    page_url: safeOptionalUrl(episode?.page_url),
+    media_url: safeOptionalUrl(episode?.media_url),
+    subtitles: Array.isArray(episode?.subtitles) ? episode.subtitles.slice(0, 20).map((sub: any) => ({
+      language: cleanText(sub?.language, 32),
+      url: safeOptionalUrl(sub?.url),
+      format: cleanText(sub?.format, 16),
+    })).filter((sub: any) => sub.url) : [],
+  })).filter((episode: any) => episode.number > 0) : [];
+  const drama = {
+    id,
+    title,
+    type: cleanText(input.type || "Short drama", 48),
+    source_site: cleanText(input.source_site || parsedSource.hostname, 160),
+    source_url: parsedSource.toString(),
+    poster: safeOptionalUrl(input.poster),
+    description: cleanText(input.description, 5000),
+    genres: Array.isArray(input.genres) ? input.genres.slice(0, 20).map((x: unknown) => cleanText(x, 48)).filter(Boolean) : [],
+    total_episodes: Math.max(episodes.length, Math.floor(Number(input.total_episodes) || 0)),
+    episodes,
+    updated_at: new Date().toISOString(),
+  };
+  const existing = catalog.dramas.findIndex((item: any) => String(item?.id || "") === id);
+  if (existing >= 0) {
+    const previous = catalog.dramas[existing];
+    drama.episodes = episodes.length ? episodes : (Array.isArray(previous.episodes) ? previous.episodes : []);
+    drama.total_episodes = Math.max(drama.total_episodes, drama.episodes.length);
+    catalog.dramas[existing] = { ...previous, ...drama };
+  } else {
+    catalog.dramas.push({ ...drama, created_at: new Date().toISOString() });
+  }
+  catalog.version = 1;
+  catalog.total_dramas = catalog.dramas.length;
+  catalog.updated_at = new Date().toISOString();
+  const raw = JSON.stringify(catalog, null, 2) + "\n";
+  const encoded = btoa(Array.from(new TextEncoder().encode(raw), b => String.fromCharCode(b)).join(""));
+  const put = await fetch(endpoint.split("?")[0], {
+    method: "PUT",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ message: "Candy Bridge: upsert drama " + id, content: encoded, sha: file.sha, branch: "main" }),
+  });
+  if (put.status === 409 || put.status === 422) return Response.json({ error: "catalog_write_conflict", retry: true }, { status: 409, headers: cors });
+  if (!put.ok) return Response.json({ error: "dramas_write_failed", status: put.status }, { status: 502, headers: cors });
+  return Response.json({ ok: true, action: existing >= 0 ? "updated" : "created", drama_id: id, total_dramas: catalog.dramas.length }, { headers: cors });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/dramas") return candyDramasApi(request, env);
     if (url.pathname === "/admin/catalog") return catalogAdmin(request, env);
     if (url.pathname === "/catalog" || url.pathname === "/catalog.json" || url.pathname === "/playlist.m3u" || url.pathname === "/playlist") {
       const isPlaylist = url.pathname === "/playlist.m3u" || url.pathname === "/playlist";
