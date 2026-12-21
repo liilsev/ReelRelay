@@ -421,14 +421,14 @@ export default {
         if (isGoodShortEpisodePage(mediaUrl)) {
           const info = describeGoodShortEpisodePage(mediaUrl);
           await reply(env, message.chat.id,
-            "🔎 GoodShort page received from GOAT Browser.\\n" +
-            "Drama: " + info.title + "\\n" +
-            "Episode: " + info.episode + "\\n\\n" +
+            "🔎 GoodShort page received from GOAT Browser.\n" +
+            "Drama: " + info.title + "\n" +
+            "Episode: " + info.episode + "\n\n" +
             "This page can be identified, but ReelRelay cannot extract its protected player stream. Use an official export or an authorized media URL."
           );
           return new Response("OK");
         }
-        const title = text.match(/^Title:\\s*(.+)$/m)?.[1]?.trim().slice(0, 240) || "Shared from GOAT Browser";
+        const title = text.match(/^Title:\s*(.+)$/m)?.[1]?.trim().slice(0, 240) || "Shared from GOAT Browser";
         const inputs = {
           url: mediaUrl,
           chat_id: String(message.chat.id),
@@ -441,9 +441,9 @@ export default {
         const queuedAt = Math.floor(Date.now() / 1000);
         await dispatch(env, "telegram-download.yml", inputs);
         await reply(env, message.chat.id,
-          "📥 Received from GOAT Browser\\nTitle: " + title +
-          "\\nType: VOD (automatic first-pass)\\nSource: " + new URL(mediaUrl).hostname +
-          "\\n\\nQueued for ReelRelay. Use /add for the full media-type, category, audio, and subtitle wizard on future imports.",
+          "📥 Received from GOAT Browser\nTitle: " + title +
+          "\nType: VOD (automatic first-pass)\nSource: " + new URL(mediaUrl).hostname +
+          "\n\nQueued for ReelRelay. Use /add for the full media-type, category, audio, and subtitle wizard on future imports.",
           { reply_markup: keyboard([[{ text: "🛑 Cancel this job", data: `rr|cancel|telegram-download.yml|${queuedAt}` }]]) }
         );
         return new Response("OK");
