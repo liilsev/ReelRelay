@@ -172,7 +172,7 @@ async function classifyWithGemini(env:Env,metadata:any,hashtags:string[]):Promis
     "Allowed mediaType: VOD, Short drama, Series short drama, Music.",
     "Allowed category: Action, Adventure, Animation, Comedy, Crime, Drama, Fantasy, Horror, Mystery, Romance, Sci-Fi, Thriller, War, Western, Musical, Biography, History, Sport, Reality, Other.",
     "Allowed language: en, fr, ar, tn, other, unknown. Allowed audio: original, dubbed, unknown. Allowed subtitles: none, en, fr, ar, multi, other, unknown.",
-    "Choose Short drama only for clearly episodic short-form drama. Choose Series short drama only when metadata clearly indicates a collection. Music only for an actual music video/song. Anime maps to VOD + Animation. Confidence is 0-1.",
+    "Classify short-form scripted narrative dramas as Short drama, including mini drama, micro drama, vertical drama, Chinese short drama, and episodic mobile dramas. Treat explicit metadata hashtags such as #shortdrama, #minidrama, #microdrama, #verticaldrama, and clear title/description phrases as strong evidence; do not require the word episodic if the content is clearly a short drama. Choose Series short drama only when metadata clearly indicates a multi-episode collection/series. Do not classify ordinary short clips, trailers, or short films as Short drama merely because they are brief. Music only for an actual music video/song. Anime maps to VOD + Animation. Confidence is 0-1.",
     "Metadata: "+JSON.stringify(metadata).slice(0,10000),
     "Message hashtags (user hints): "+hashtags.join(" "),
     'Return JSON only: {"mediaType":"VOD","category":"Other","language":"unknown","audio":"unknown","subtitles":"unknown","confidence":0.0,"reason":"brief evidence"}'
@@ -217,7 +217,8 @@ async function autoProcessLink(env:Env,chatId:number,rawUrl:string,messageText:s
   const status=await reply(env,chatId,"🧠 ReelRelay Smart Brain is analyzing the link…");
   try{
     const metadata=await getVideoMetadata(rawUrl);
-    let analysis=applyUserHashtags(await classifyWithGemini(env,metadata,hashtags),hashtags);
+    const allHints=[...new Set([...hashtags,...(Array.isArray(metadata.hashtags)?metadata.hashtags:[])])];
+    let analysis=applyUserHashtags(await classifyWithGemini(env,metadata,allHints),allHints);
     const common={chat_id:String(chatId),media_type:analysis.mediaType,category:analysis.category,audio_language:analysis.language,audio_type:analysis.audio,subtitles:analysis.subtitles};
     if(isPlaylist)await dispatch(env,"telegram-mirror.yml",{playlist_url:rawUrl,...common});
     else await dispatch(env,"telegram-download.yml",{url:rawUrl,...common});
