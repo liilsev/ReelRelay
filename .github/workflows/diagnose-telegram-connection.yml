@@ -29,9 +29,9 @@ jobs:
           URL="$(printf '%s' "$INFO" | jq -r '.result.url // empty')"
           if [ -z "$URL" ]; then echo "Webhook URL: MISSING"; exit 1; fi
           echo "Webhook URL: $URL"
-          printf '%s' "$INFO" | jq -r '"Pending Telegram updates: \\(.result.pending_update_count // 0)\\nLast Telegram webhook error: \\(.result.last_error_message // "none")\\nLast webhook error time: \\(.result.last_error_date // "none")\\nMax connections: \\(.result.max_connections // "default")"'
+          printf '%s' "$INFO" | jq -r '"Pending Telegram updates: \(.result.pending_update_count // 0)\nLast Telegram webhook error: \(.result.last_error_message // "none")\nLast webhook error time: \(.result.last_error_date // "none")\nMax connections: \(.result.max_connections // "default")"'
           HEALTH_URL="$(node -e 'const u=new URL(process.argv[1]);u.pathname="/__rr-health";u.search="";u.hash="";process.stdout.write(u.toString())' "$URL")"
           HEALTH="$(curl -fsS --max-time 15 "$HEALTH_URL")"
           printf '%s' "$HEALTH" | jq -e '.ok == true' >/dev/null
           echo "Cloudflare Worker health endpoint: reachable."
-          printf '%s' "$HEALTH" | jq -r '"Worker Telegram API base: (.telegramApiBaseUrl)"'
+          printf '%s' "$HEALTH" | jq -r '"Worker Telegram API base: \(.telegramApiBaseUrl)"'
