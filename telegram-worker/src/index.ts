@@ -198,10 +198,19 @@ async function classifyWithGemini(env:Env,metadata:any,hashtags:string[]):Promis
     reason:String(parsed.reason||"").slice(0,240)
   };
 }
+function detectShortDramaEvidence(metadata:any):SmartAnalysis["mediaType"]|null{
+  const evidence=[metadata?.title,metadata?.description,...(Array.isArray(metadata?.tags)?metadata.tags:[]),...(Array.isArray(metadata?.hashtags)?metadata.hashtags:[])].filter(Boolean).join(" ").toLowerCase();
+  const compact=evidence.replace(/[\\s_-]+/g,"");
+  const explicit=/(#shortdrama|#minidrama|#microdrama|#verticaldrama|short\\s*drama|mini\\s*drama|micro\\s*drama|vertical\\s*drama|short-form\\s*drama|episodic\\s*short\\s*drama|mobile\\s*drama|drama\\s*series|short\\s*series)/i.test(evidence)
+    || ["reelshort","dramabox","shortmax","flex tv","flextv","netshort","goodshort"].some(name=>evidence.includes(name));
+  if(!explicit && !/(#shortdrama|#minidrama|#microdrama|#verticaldrama)/.test(compact))return null;
+  const hasSeriesEvidence=/(episode|episodes|ep\\.?\\s*\\d+|season|chapter|part\\s*\\d+|series|complete\\s*drama)/i.test(evidence);
+  return hasSeriesEvidence?"Series short drama":"Short drama";
+}
 function applyUserHashtags(result:SmartAnalysis,hashtags:string[]):SmartAnalysis{
   const rules:Record<string,any>={
     anime:{mediaType:"VOD",category:"Animation"},animation:{category:"Animation"},movie:{mediaType:"VOD"},film:{mediaType:"VOD"},vod:{mediaType:"VOD"},
-    shortdrama:{mediaType:"Short drama"},short_drama:{mediaType:"Short drama"},seriesdrama:{mediaType:"Series short drama"},
+    shortdrama:{mediaType:"Short drama"},short_drama:{mediaType:"Short drama"},minidrama:{mediaType:"Short drama"},microdrama:{mediaType:"Short drama"},verticaldrama:{mediaType:"Short drama"},seriesdrama:{mediaType:"Series short drama"},
     music:{mediaType:"Music",category:"Musical"},documentary:{mediaType:"VOD",category:"Other"},
     action:{category:"Action"},comedy:{category:"Comedy"},drama:{category:"Drama"},horror:{category:"Horror"},
     romance:{category:"Romance"},thriller:{category:"Thriller"},crime:{category:"Crime"},fantasy:{category:"Fantasy"},scifi:{category:"Sci-Fi"}
@@ -218,7 +227,12 @@ async function autoProcessLink(env:Env,chatId:number,rawUrl:string,messageText:s
   try{
     const metadata=await getVideoMetadata(rawUrl);
     const allHints=[...new Set([...hashtags,...(Array.isArray(metadata.hashtags)?metadata.hashtags:[])])];
-    let analysis=applyUserHashtags(await classifyWithGemini(env,metadata,allHints),allHints);
+    let analysis=await classifyWithGemini(env,metadata,allHints);
+    const dramaEvidence=detectShortDramaEvidence(metadata);
+    if(dramaEvidence){analysis={...analysis,mediaType:dramaEvidence,confidence:Math.max(analysis.confidence,0.8),reason:"Short-drama format identified from title, description, tags, or platform metadata."};}
+    // Apply metadata hashtags first, then the sender's hashtags so explicit user hints win.
+    analysis=applyUserHashtags(analysis,Array.isArray(metadata.hashtags)?metadata.hashtags:[]);
+    analysis=applyUserHashtags(analysis,hashtags);
     const common={chat_id:String(chatId),media_type:analysis.mediaType,category:analysis.category,audio_language:analysis.language,audio_type:analysis.audio,subtitles:analysis.subtitles};
     if(isPlaylist)await dispatch(env,"telegram-mirror.yml",{playlist_url:rawUrl,...common});
     else await dispatch(env,"telegram-download.yml",{url:rawUrl,...common});
