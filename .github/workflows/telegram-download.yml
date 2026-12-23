@@ -66,8 +66,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Telegram MTProto client
-        run: npm install --no-save telegram
+      - name: Install Telegram Bot API upload dependency
+        run: npm install --no-save form-data
 
       - name: Download and archive
         env:
@@ -82,9 +82,7 @@ jobs:
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           TELEGRAM_CHAT_ID: ${{ inputs.chat_id }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          TELEGRAM_SESSION_STRING: ${{ secrets.TELEGRAM_SESSION_STRING }}
+          TELEGRAM_API_BASE_URL: ${{ vars.TELEGRAM_API_BASE_URL || 'https://telegram-bot-api-production-bb1a58dc.up.railway.app' }}
           TELEGRAM_STORAGE_CHAT_ID: ${{ secrets.TELEGRAM_STORAGE_CHAT_ID }}
           REELRELAY_STREAM_URL: ${{ secrets.REELRELAY_STREAM_URL }}
           REELRELAY_REGISTER_SECRET: ${{ secrets.REELRELAY_REGISTER_SECRET }}
