@@ -4,7 +4,7 @@ export interface Env {
   GITHUB_OWNER: string;
   GITHUB_REPO: string;
   ALLOWED_USER_ID: string;
-  WEBHOOK_SECRET: string;
+  WEBHOOK_SECRET: string;\n  TELEGRAM_API_BASE_URL?: string;
   CATALOG_ADMIN_SECRET?: string;
   CANDY_API_SECRET?: string;
   GEMINI_API_KEY?: string;
@@ -32,7 +32,7 @@ const LANGUAGES = [{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t
 const SUBTITLES = [{t:"No subtitles",v:"none"},{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🌐 Multiple languages",v:"multi"},{t:"Other",v:"other"}];
 
 async function telegramCall(env: Env, method: string, payload: Record<string, unknown>) {
-  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+  const base = (env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\\/+$/, "");\n  const response = await fetch(`${base}/bot${env.BOT_TOKEN}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
   });
   const data: any = await response.json().catch(() => ({}));
