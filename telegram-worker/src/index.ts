@@ -125,13 +125,110 @@ function safeMediaUrl(raw: string): string | null {
 }
 
 type SmartAnalysis = { mediaType:string; category:string; language:string; audio:string; subtitles:string; confidence:number; reason:string };
-function youtubeVideoId(url: URL): string {
-  const host=url.hostname.toLowerCase().replace(/^www\\./,"");
+function youtubeVideoId(url:URL):string {
+  const host=url.hostname.toLowerCase().replace(/^www\./,"");
   if(host==="youtu.be") return url.pathname.split("/").filter(Boolean)[0]||"";
   return url.searchParams.get("v")||"";
 }
-function extractMeta(html:string, key:string, attr="property"):string {
-  const escaped=key.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\function parseDraft(text: string): Draft | null {");
+function extractMeta(html:string,key:string):string {
+  for(const match of html.matchAll(/<meta\b[^>]*>/gi)){
+    const tag=match[0];
+    const name=tag.match(/\b(?:property|name)=["']([^"']+)["']/i)?.[1];
+    const value=tag.match(/\bcontent=["']([^"']*)["']/i)?.[1];
+    if(name===key&&value) return value.replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").slice(0,5000);
+  }
+  return "";
+}
+async function getVideoMetadata(rawUrl:string):Promise<any> {
+  const url=new URL(rawUrl), videoId=youtubeVideoId(url);
+  const data:any={url:rawUrl,videoId,playlistId:url.searchParams.get("list")||"",title:"",description:"",channel:"",thumbnail:"",tags:[],hashtags:[]};
+  if(videoId&&/^[A-Za-z0-9_-]{11}$/.test(videoId)){
+    try{
+      const response=await fetch("https://www.youtube.com/oembed?format=json&url="+encodeURIComponent("https://www.youtube.com/watch?v="+videoId),{signal:AbortSignal.timeout(10000)});
+      if(response.ok){const item:any=await response.json();data.title=item.title||"";data.channel=item.author_name||"";data.thumbnail=item.thumbnail_url||"";}
+    }catch{}
+    try{
+      const response=await fetch("https://www.youtube.com/watch?v="+videoId,{headers:{"accept-language":"en-US,en;q=0.9"},signal:AbortSignal.timeout(12000)});
+      if(response.ok){
+        const html=(await response.text()).slice(0,1500000);
+        data.description=extractMeta(html,"og:description")||extractMeta(html,"description");
+        data.title=data.title||extractMeta(html,"og:title");
+        data.thumbnail=data.thumbnail||extractMeta(html,"og:image");
+        const keywordMatch=html.match(/"keywords"\s*:\s*\[([^\]]*)\]/);
+        if(keywordMatch)data.tags=[...keywordMatch[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]).slice(0,40);
+      }
+    }catch{}
+  }
+  const combined=[data.title,data.description,...data.tags].join(" ");
+  data.hashtags=[...new Set([...combined.matchAll(/#[\p{L}\p{N}_]+/gu)].map(m=>m[0].toLowerCase()))].slice(0,30);
+  return data;
+}
+async function classifyWithGemini(env:Env,metadata:any,hashtags:string[]):Promise<SmartAnalysis>{
+  const fallback:SmartAnalysis={mediaType:"VOD",category:"Other",language:"unknown",audio:"unknown",subtitles:"unknown",confidence:0,reason:"AI unavailable; safe defaults used."};
+  if(!env.GEMINI_API_KEY)return fallback;
+  const prompt=[
+    "Classify this media link for a Telegram media catalog. Use ONLY supplied metadata. Never invent audio language, dubbing, subtitles, year, season, episode, synopsis, or media type. If not evidenced, use unknown. A title or language hashtag is not proof of spoken audio language.",
+    "Allowed mediaType: VOD, Short drama, Series short drama, Music.",
+    "Allowed category: Action, Adventure, Animation, Comedy, Crime, Drama, Fantasy, Horror, Mystery, Romance, Sci-Fi, Thriller, War, Western, Musical, Biography, History, Sport, Reality, Other.",
+    "Allowed language: en, fr, ar, tn, other, unknown. Allowed audio: original, dubbed, unknown. Allowed subtitles: none, en, fr, ar, multi, other, unknown.",
+    "Choose Short drama only for clearly episodic short-form drama. Choose Series short drama only when metadata clearly indicates a collection. Music only for an actual music video/song. Anime maps to VOD + Animation. Confidence is 0-1.",
+    "Metadata: "+JSON.stringify(metadata).slice(0,10000),
+    "Message hashtags (user hints): "+hashtags.join(" "),
+    'Return JSON only: {"mediaType":"VOD","category":"Other","language":"unknown","audio":"unknown","subtitles":"unknown","confidence":0.0,"reason":"brief evidence"}'
+  ].join("\n");
+  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{
+    method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
+    body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.1,maxOutputTokens:500}}),
+    signal:AbortSignal.timeout(20000)
+  });
+  if(!response.ok)throw new Error("Gemini API returned HTTP "+response.status);
+  const payload:any=await response.json();
+  const raw=payload.candidates?.[0]?.content?.parts?.map((part:any)=>part.text||"").join("")||"";
+  const parsed=JSON.parse(raw);
+  const types=["VOD","Short drama","Series short drama","Music"], categories=CATEGORIES.map(x=>x.v);
+  const languages=["en","fr","ar","tn","other","unknown"], audios=["original","dubbed","unknown"], subs=["none","en","fr","ar","multi","other","unknown"];
+  return {
+    mediaType:types.includes(parsed.mediaType)?parsed.mediaType:"VOD",
+    category:categories.includes(parsed.category)?parsed.category:"Other",
+    language:languages.includes(parsed.language)?parsed.language:"unknown",
+    audio:audios.includes(parsed.audio)?parsed.audio:"unknown",
+    subtitles:subs.includes(parsed.subtitles)?parsed.subtitles:"unknown",
+    confidence:Math.max(0,Math.min(1,Number(parsed.confidence)||0)),
+    reason:String(parsed.reason||"").slice(0,240)
+  };
+}
+function applyUserHashtags(result:SmartAnalysis,hashtags:string[]):SmartAnalysis{
+  const rules:Record<string,any>={
+    anime:{mediaType:"VOD",category:"Animation"},animation:{category:"Animation"},movie:{mediaType:"VOD"},film:{mediaType:"VOD"},vod:{mediaType:"VOD"},
+    shortdrama:{mediaType:"Short drama"},short_drama:{mediaType:"Short drama"},seriesdrama:{mediaType:"Series short drama"},
+    music:{mediaType:"Music",category:"Musical"},documentary:{mediaType:"VOD",category:"Other"},
+    action:{category:"Action"},comedy:{category:"Comedy"},drama:{category:"Drama"},horror:{category:"Horror"},
+    romance:{category:"Romance"},thriller:{category:"Thriller"},crime:{category:"Crime"},fantasy:{category:"Fantasy"},scifi:{category:"Sci-Fi"}
+  };
+  const next={...result};
+  for(const item of hashtags){const rule=rules[item.replace(/^#/,"").toLowerCase()];if(rule){if(rule.mediaType)next.mediaType=rule.mediaType;if(rule.category)next.category=rule.category;}}
+  return next;
+}
+async function autoProcessLink(env:Env,chatId:number,rawUrl:string,messageText:string){
+  const parsedUrl=new URL(rawUrl),videoId=youtubeVideoId(parsedUrl);
+  const isPlaylist=!!parsedUrl.searchParams.get("list")&&!videoId||parsedUrl.pathname.toLowerCase()==="/playlist";
+  const hashtags=[...new Set([...messageText.matchAll(/#[\p{L}\p{N}_]+/gu)].map(m=>m[0].toLowerCase()))].slice(0,20);
+  const status=await reply(env,chatId,"🧠 ReelRelay Smart Brain is analyzing the link…");
+  try{
+    const metadata=await getVideoMetadata(rawUrl);
+    let analysis=applyUserHashtags(await classifyWithGemini(env,metadata,hashtags),hashtags);
+    const common={chat_id:String(chatId),media_type:analysis.mediaType,category:analysis.category,audio_language:analysis.language,audio_type:analysis.audio,subtitles:analysis.subtitles};
+    if(isPlaylist)await dispatch(env,"telegram-mirror.yml",{playlist_url:rawUrl,...common});
+    else await dispatch(env,"telegram-download.yml",{url:rawUrl,...common});
+    const confidence=analysis.confidence>=0.65?"High":analysis.confidence>=0.4?"Medium":"Low";
+    const message="✅ Smart Brain analysis complete\n\n"+(metadata.title?"🎬 "+metadata.title+"\n":"")+"Type: "+analysis.mediaType+"\nCategory: "+analysis.category+"\nAudio: "+analysis.language+" · "+analysis.audio+"\nSubtitles: "+analysis.subtitles+"\nConfidence: "+confidence+(hashtags.length?"\nYour hashtags: "+hashtags.join(" "):"")+"\n\n🚀 "+(isPlaylist?"Playlist import":"Download")+" queued.\n"+analysis.reason;
+    await telegramCall(env,"editMessageText",{chat_id:chatId,message_id:status.message_id,text:message});
+  }catch(error){
+    const reason=error instanceof Error?error.message:"Unknown error";
+    await telegramCall(env,"editMessageText",{chat_id:chatId,message_id:status.message_id,text:"⚠️ Smart Brain couldn't complete the analysis: "+reason.slice(0,400)+"\nNo job was queued. Check Gemini configuration and try again."});
+  }
+}
+function parseDraft(text: string): Draft | null {");
   const re=new RegExp("<meta[^>]*(?:"+attr+"=[\\\"']"+escaped+"[\\\"'][^>]*content=[\\\"']([^\\\"']*)|content=[\\\"']([^\\\"']*)[\\\"'][^>]*"+attr+"=[\\\"']"+escaped+"[\\\"'])[^>]*>","i");
   const m=html.match(re); return (m?.[1]||m?.[2]||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").slice(0,5000);
 }
