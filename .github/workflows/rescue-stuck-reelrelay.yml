@@ -21,7 +21,7 @@ jobs:
         with:
           script: |
             const targets = ['telegram-download.yml', 'telegram-mirror.yml'];
-            const cutoff = Date.now() - 20 * 60 * 1000;
+            const cutoff = Date.now() - 10 * 60 * 1000;
             for (const workflow_id of targets) {
               const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
                 owner: context.repo.owner, repo: context.repo.repo, workflow_id, status: 'in_progress', per_page: 50
@@ -34,7 +34,7 @@ jobs:
                 const stuck = jobs.some(job => job.status === 'in_progress' &&
                   job.steps?.some(step => step.name === 'Install media tools' && step.status === 'in_progress'));
                 if (stuck) {
-                  core.warning(`Cancelling ${workflow_id} run ${run.id}: media-tool installation has been stuck for over 20 minutes.`);
+                  core.warning(`Cancelling ${workflow_id} run ${run.id}: media-tool installation has been stuck for over 10 minutes.`);
                   await github.rest.actions.cancelWorkflowRun({ owner: context.repo.owner, repo: context.repo.repo, run_id: run.id });
                 }
               }
