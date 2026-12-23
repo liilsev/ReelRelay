@@ -103,20 +103,31 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
       }
     }
 
+    const extension = path.extname(filePath).toLowerCase();
+    const audio = [".mp3", ".m4a"].includes(extension);
+    const video = [".mp4", ".m4v"].includes(extension);
+    const method = audio ? "sendAudio" : video ? "sendVideo" : "sendDocument";
+    const field = audio ? "audio" : video ? "video" : "document";
     const form = new FormData();
     form.append("chat_id", String(channelId));
     form.append("caption", infoCaption);
-    form.append("supports_streaming", "true");
-    if (Number.isFinite(Number(metadata.duration)) && Number(metadata.duration) > 0) form.append("duration", String(Math.floor(Number(metadata.duration))));
+    if (video) form.append("supports_streaming", "true");
+    if ((audio || video) && Number.isFinite(Number(metadata.duration)) && Number(metadata.duration) > 0) {
+      form.append("duration", String(Math.floor(Number(metadata.duration))));
+    }
+    if (audio) form.append("title", String(title).slice(0, 64));
     if (thumbnailPath) form.append("thumbnail", fs.createReadStream(thumbnailPath), { filename: "thumbnail.jpg", contentType: "image/jpeg" });
-    form.append("video", fs.createReadStream(filePath), {
-      filename: path.basename(filePath).replace(/[^a-zA-Z0-9._-]/g, "_") || "reelrelay.mp4",
-      contentType: "video/mp4",
+    const contentType = audio
+      ? (extension === ".mp3" ? "audio/mpeg" : "audio/mp4")
+      : video ? "video/mp4" : "application/octet-stream";
+    form.append(field, fs.createReadStream(filePath), {
+      filename: path.basename(filePath).replace(/[^a-zA-Z0-9._-]/g, "_") || "reelrelay-media",
+      contentType,
       knownLength: stat.size,
     });
 
-    const message = await sendMultipart(apiBase + "/bot" + token + "/sendVideo", form);
-    const media = message.video || message.document || {};
+    const message = await sendMultipart(apiBase + "/bot" + token + "/" + method, form);
+    const media = message.video || message.audio || message.document || {};
     const channel = String(message.chat?.id || channelId);
     return {
       channel_id: channel,
