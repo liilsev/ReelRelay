@@ -1,10 +1,6 @@
 name: Test ReelRelay Telegram Upload
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/test-telegram-upload.yml"
   workflow_dispatch:
 
 permissions:
