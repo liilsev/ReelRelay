@@ -15,40 +15,45 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify Railway and Cloudflare worker before switching
+      - name: Verify Railway and deployed Worker
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           API_BASE: https://telegram-bot-api-production-bb1a58dc.up.railway.app
           EXPECTED_API_BASE: https://telegram-bot-api-production-bb1a58dc.up.railway.app
         run: |
           set -euo pipefail
-          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then echo "TELEGRAM_BOT_TOKEN secret is missing."; exit 1; fi
           EDGE_CODE="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$API_BASE/")"
           if [ "$EDGE_CODE" = "000" ]; then echo "Railway API server is unreachable."; exit 1; fi
-          INFO="$(curl -fsS --max-time 20 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
-          WEBHOOK_URL="$(printf '%s' "$INFO" | jq -r '.result.url // empty')"
-          if [ -z "$WEBHOOK_URL" ]; then echo "Telegram webhook is not configured; refusing to switch."; exit 1; fi
-          HEALTH_URL="$(node -e 'const u=new URL(process.argv[1]);u.pathname="/__rr-health";u.search="";u.hash="";process.stdout.write(u.toString())' "$WEBHOOK_URL")"
-          HEALTH="$(curl -fsS --max-time 20 "$HEALTH_URL")"
+          HEALTH="$(curl -fsS --max-time 20 https://reelrelay-telegram.liilsev.workers.dev/__rr-health)"
           printf '%s' "$HEALTH" | jq -e --arg expected "$EXPECTED_API_BASE" '.ok == true and .telegramApiBaseUrl == $expected' >/dev/null
-          echo "Pre-check passed: Railway is reachable and the deployed Worker points to it."
-      - name: Log out from Telegram cloud API and authenticate on Railway
+          echo "Railway endpoint and deployed Cloudflare Worker are reachable."
+      - name: Authenticate locally and restore webhook
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
           API_BASE: https://telegram-bot-api-production-bb1a58dc.up.railway.app
+          WEBHOOK_URL: https://reelrelay-telegram.liilsev.workers.dev
         run: |
           set -euo pipefail
-          LOGOUT="$(curl -fsS --max-time 20 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/logOut")"
-          printf '%s' "$LOGOUT" | jq -e '.ok == true and .result == true' >/dev/null
-          echo "Cloud Bot API logout succeeded."
-          SUCCESS=0
-          for attempt in $(seq 1 25); do
-            RESULT="$(curl -sS --max-time 20 "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/getMe" || true)"
-            if printf '%s' "$RESULT" | jq -e '.ok == true and .result.is_bot == true' >/dev/null 2>&1; then SUCCESS=1; break; fi
-            sleep 2
-          done
-          if [ "$SUCCESS" -ne 1 ]; then echo "Railway Bot API did not authenticate the bot after cloud logout."; printf '%s' "$RESULT" | jq -r '.description // "No JSON response"' 2>/dev/null || true; exit 1; fi
-          echo "Railway Bot API authenticated successfully."
-          WEBHOOK="$(curl -fsS --max-time 20 "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
-          printf '%s' "$WEBHOOK" | jq -e '.ok == true and (.result.url | length > 0)' >/dev/null
-          echo "Existing Telegram webhook is still configured."
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_USER_ID:-}" ] || [ -z "${WEBHOOK_SECRET:-}" ]; then echo "A required Telegram GitHub secret is missing."; exit 1; fi
+          RESULT="$(curl -sS --max-time 20 "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/getMe" || true)"
+          if ! printf '%s' "$RESULT" | jq -e '.ok == true and .result.is_bot == true' >/dev/null 2>&1; then
+            LOGOUT="$(curl -fsS --max-time 20 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/logOut")"
+            printf '%s' "$LOGOUT" | jq -e '.ok == true and .result == true' >/dev/null
+            for attempt in $(seq 1 25); do
+              RESULT="$(curl -sS --max-time 20 "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/getMe" || true)"
+              if printf '%s' "$RESULT" | jq -e '.ok == true and .result.is_bot == true' >/dev/null 2>&1; then break; fi
+              sleep 2
+            done
+          fi
+          printf '%s' "$RESULT" | jq -e '.ok == true and .result.is_bot == true' >/dev/null
+          echo "Railway Bot API authenticated the bot."
+          PAYLOAD="$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$WEBHOOK_SECRET" '{url:$url,secret_token:$secret,drop_pending_updates:false}')"
+          SET="$(curl -fsS --max-time 20 -H 'content-type: application/json' -d "$PAYLOAD" "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/setWebhook")"
+          printf '%s' "$SET" | jq -e '.ok == true and .result == true' >/dev/null
+          INFO="$(curl -fsS --max-time 20 "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
+          printf '%s' "$INFO" | jq -e --arg url "$WEBHOOK_URL" '.ok == true and .result.url == $url' >/dev/null
+          TEST="$(jq -n --arg chat "$TELEGRAM_USER_ID" '{chat_id:$chat,text:"✅ ReelRelay is now connected to its Railway Telegram Bot API."}')"
+          SENT="$(curl -fsS --max-time 20 -H 'content-type: application/json' -d "$TEST" "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/sendMessage")"
+          printf '%s' "$SENT" | jq -e '.ok == true and .result.message_id > 0' >/dev/null
+          echo "Webhook restored and test message sent successfully."
