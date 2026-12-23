@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T21:09:24.030Z",
+  "generated_at": "2026-12-23T21:27:45.488Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 14,
+  "total_videos": 15,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -391,6 +391,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-23T21:09:24.030Z"
+    },
+    {
+      "id": "TUzcXcZZvQM",
+      "title": "🔥 أعود إلى 1977! أمتلك مخزناً سرياً بموارد حديثة، وأصبح ثرياً بعد الفقر!",
+      "description": "🎬 💗مرحبًا بالجميع، أهلاً بكم في 💗عالم الأبطال\n\n💎 أفضل وأجمل الدرامات الصينية الرومانسية! 💎\n\n🎬 مسلسلات صينية عالية الجودة بدبلجة فرنسية احترافية، اكتشفوا سحر الحب والرومانسية والقصص المليئة بالمفاجآت! 💕\n\nاشتركوا في القناة واستمتعوا بأجمل لحظات الدراما الصينية! 🌹\n\n\\#دراما_صينية #مسلسلات #CDrama #رومانسية #حب #فيلم #دراما_قصيرة #CEO",
+      "thumbnail": "https://i.ytimg.com/vi/TUzcXcZZvQM/maxresdefault.jpg",
+      "duration": 11916,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 263,
+      "archive_url": "https://t.me/c/5901890601/263",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACAQdrLDzQa0iR3GG3C_9E0NxPc-eWPQAC5CAAAvwHYFH3ll-AmBOdiT0E",
+      "media_type": "Short drama",
+      "category": "Drama",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-23T21:27:45.488Z"
     }
   ]
 }
