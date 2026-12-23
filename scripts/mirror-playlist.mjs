@@ -36,7 +36,7 @@ async function detectVideoHeight(filePath) {
 
 async function notify(message) {
   if (!botToken || !chatId) return;
-  const r = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+  const r = await fetch(`${(process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\\/+$/, "")}/bot${botToken}/sendMessage`, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text: message.slice(0, 3900), disable_web_page_preview: true })
   });
