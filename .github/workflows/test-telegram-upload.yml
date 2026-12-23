@@ -1,0 +1,48 @@
+name: Test ReelRelay Telegram Upload
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/test-telegram-upload.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install upload dependency and create tiny test video
+        run: |
+          npm install --no-save form-data
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=320x240:d=1 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart /tmp/reelrelay-api-test.mp4
+      - name: Upload a temporary test clip to the storage channel and remove it
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_STORAGE_CHAT_ID: ${{ secrets.TELEGRAM_STORAGE_CHAT_ID }}
+          TELEGRAM_API_BASE_URL: https://telegram-bot-api-production-bb1a58dc.up.railway.app
+        run: |
+          node --input-type=module <<'NODE'
+          import { uploadToTelegramStorage } from './scripts/telegram-storage.mjs';
+          const archive = await uploadToTelegramStorage('/tmp/reelrelay-api-test.mp4', 'ReelRelay temporary API test', 'Source: internal connectivity test', { duration: 1, mediaType: 'Test', category: 'Test', quality: '320p', source: 'Temporary upload verification' });
+          const base = process.env.TELEGRAM_API_BASE_URL.replace(/\/+$/, '');
+          const response = await fetch(base + '/bot' + process.env.TELEGRAM_BOT_TOKEN + '/deleteMessage', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ chat_id: archive.channel_id, message_id: archive.message_id }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) {
+            console.warn('Upload succeeded, but automatic cleanup failed. Remove the temporary ReelRelay API test message manually if it remains.');
+          } else {
+            console.log('Temporary test upload succeeded and was deleted.');
+          }
+          NODE
