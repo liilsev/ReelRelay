@@ -448,6 +448,7 @@ async function candyDramasApi(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/__rr-health") return Response.json({ ok: true, telegramApiBaseUrl: env.TELEGRAM_API_BASE_URL || "https://api.telegram.org" });
     if (url.pathname === "/api/dramas") return candyDramasApi(request, env);
     if (url.pathname === "/admin/catalog") return catalogAdmin(request, env);
     if (url.pathname === "/catalog" || url.pathname === "/catalog.json" || url.pathname === "/playlist.m3u" || url.pathname === "/playlist") {
