@@ -89,8 +89,12 @@ jobs:
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          timeout 240s sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
-          timeout 180s sudo apt-get install -y ffmpeg
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            timeout 240s sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+            timeout 180s sudo apt-get install -y ffmpeg
+          else
+            echo "ffmpeg is already installed on this GitHub runner."
+          fi
           timeout 240s python -m pip install --upgrade 'yt-dlp[default]' --disable-pip-version-check --retries 2 --timeout 30
 
       - name: Install Deno JavaScript runtime
