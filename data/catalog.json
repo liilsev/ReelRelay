@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T10:32:41.619Z",
+  "generated_at": "2026-12-23T10:37:29.422Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 8,
+  "total_videos": 9,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -229,6 +229,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-23T10:32:41.619Z"
+    },
+    {
+      "id": "Thk4w1-6BTQ",
+      "title": "خانته حبيبته، فحصل على نظام، وأصبح مليونيرًا من البيع وكسب قلوب الجميلات!",
+      "description": "🎬 مرحبًا بكم في قناة Ṣuʿūd al‑Baṭal 💖\nانضم إلينا واكتشف أجمل قصص المسلسلات القصيرة كل يوم.\n🔥 مدبلجة باللغة العربية بالكامل | حلقات جديدة تُنشر يوميًا\nانغمس في أحداث درامية مليئة بالإثارة والمفاجآت.",
+      "thumbnail": "https://i.ytimg.com/vi_webp/Thk4w1-6BTQ/maxresdefault.webp",
+      "duration": 7767,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 238,
+      "archive_url": "https://t.me/c/5901890601/238",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQAD7msrpGksEIBH0XYVEEil4vjEHSa2AAKUHwAC_AdgUQNIa6WXsuxUPQQ",
+      "media_type": "VOD",
+      "category": "Other",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-23T10:37:29.422Z"
     }
   ]
 }
