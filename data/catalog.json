@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T12:28:06.098Z",
+  "generated_at": "2026-12-23T12:39:37.375Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 12,
+  "total_videos": 13,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -337,6 +337,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-23T12:28:06.098Z"
+    },
+    {
+      "id": "VzYfe6xtw44",
+      "title": "أهانته حبيبته وانفصلا، فحصل على نظام غامض يعيد إليه 10 أضعاف ما ينفقه على نساء تنطبق عليهن شروطه!",
+      "description": "ينفق المال فيعود إليه عشرة أضعافه! لكن لهذا النظام الغامض شروطاً خاصة.\n\nبعد أن أهانته حبيبته وانفصلا، يفعّل تشن شنغ نظاماً يعيد إليه عشرة أضعاف كل مبلغ ينفقه على النساء اللواتي تنطبق عليهن شروطه.\n\nبفضل هذه القدرة، يبدأ في جمع الثروة وإثبات نفسه أمام تشانغ ون هاو الذي كان يحتقره.\n\nوخلال رحلته نحو الثراء، يتعرف على مي سو، التي تقدم بثاً مباشراً على الإنترنت، ويي تشي تشيو، صاحبة العقار الذي يستأجره، ويواصل الارتقاء بمستواه في النظام.\n\nمن شاب تعرض للإهانة إلى رجل يشق طريقه نحو الحرية المالية! فهل ينجح أيضاً في الحب والعمل؟\n\nاشترك في قناة «عودة البطل» لمتابعة أقوى الدراما الصينية القصيرة وقصص الثراء المفاجئ والأنظمة الغامضة وصعود الأبطال.\n\n#دراما_صينية #نظام_غامض #ثراء_مفاجئ #مكافآت_مالية #حرية_مالية #صعود_البطل #مسلسلات_صينية #عودة_البطل",
+      "thumbnail": "https://i.ytimg.com/vi_webp/VzYfe6xtw44/maxresdefault.webp",
+      "duration": 6641,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 251,
+      "archive_url": "https://t.me/c/5901890601/251",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQAD-2srwQjmIenFG534m4OYDkukWyf8AAK7HwAC_AdgUevY230_CJ5APQQ",
+      "media_type": "VOD",
+      "category": "Romance",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-23T12:39:37.375Z"
     }
   ]
 }
