@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T16:23:37.675Z",
+  "generated_at": "2026-12-23T21:09:24.030Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 13,
+  "total_videos": 14,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -364,6 +364,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-23T16:23:37.675Z"
+    },
+    {
+      "id": "Hwy0KNRmEwg",
+      "title": "تركته حبيبته لفقره، فمنحه نظام غامض سيارة مايباخ وبطاقة سوداء بلا حد للإنفاق في أول تسجيل دخول!",
+      "description": "سيارة مايباخ وبطاقة سوداء بلا حد للإنفاق من أول تسجيل دخول! هكذا تبدأ رحلة سوهي نحو حياة جديدة.\n\nكان سوهي موظف مبيعات بسيطاً تحتقره حبيبته بسبب وضعه المادي. وفي يوم ممطر، حاول مساعدة امرأة مسنة سقطت أرضاً، لكنه وقع ضحية عملية احتيال. وبدلاً من الوقوف إلى جانبه، انفصلت عنه حبيبته في الحال ودفعته أرضاً، مما أدى إلى إصابته ودخوله المستشفى.\n\nهناك حصل على نظام غامض يمنحه مكافآت مقابل تسجيل الدخول اليومي، وكانت أول مكافأة كفيلة بتغيير حياته تماماً.\n\nبعد تعافيه، نجح في المطالبة بحقوقه في العمل والحصول على تعويض، لتبدأ رحلته نحو الثراء وتغيير حياته.\n\nإلى أي مدى ستصل ثروته بفضل هذا النظام؟ وكيف سيواجه من استهانوا به في الماضي؟\n\nاشترك في قناة «عودة البطل» لمتابعة أقوى الدراما الصينية القصيرة وقصص الثراء المفاجئ وصعود الأبطال والأنظمة الغامضة.\n\n#دراما_صينية #نظام_غامض #ثراء_مفاجئ #مكافآت_يومية #سيارات_فاخرة #صعود_البطل #مسلسلات_صينية #عودة_البطل",
+      "thumbnail": "https://i.ytimg.com/vi_webp/Hwy0KNRmEwg/maxresdefault.webp",
+      "duration": 7542,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 257,
+      "archive_url": "https://t.me/c/5901890601/257",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACAQFrLDiDsIr1JM1Rwk9nCoxn_z7WugAC0yAAAvwHYFEK3IXhPlVoJD0E",
+      "media_type": "VOD",
+      "category": "Drama",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-23T21:09:24.030Z"
     }
   ]
 }
