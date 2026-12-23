@@ -32,7 +32,8 @@ const LANGUAGES = [{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t
 const SUBTITLES = [{t:"No subtitles",v:"none"},{t:"🇬🇧 English",v:"en"},{t:"🇫🇷 French",v:"fr"},{t:"🇸🇦 Arabic",v:"ar"},{t:"🌐 Multiple languages",v:"multi"},{t:"Other",v:"other"}];
 
 async function telegramCall(env: Env, method: string, payload: Record<string, unknown>) {
-  const base = (env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\\/+$/, "");\n  const response = await fetch(`${base}/bot${env.BOT_TOKEN}/${method}`, {
+  const base = (env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\/+$/, "");
+  const response = await fetch(`${base}/bot${env.BOT_TOKEN}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
   });
   const data: any = await response.json().catch(() => ({}));
