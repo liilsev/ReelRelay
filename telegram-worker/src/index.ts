@@ -171,7 +171,7 @@ async function classifyWithGemini(env:Env,metadata:any,hashtags:string[]):Promis
     "Classify this media link for a Telegram media catalog. Use ONLY supplied metadata. Never invent audio language, dubbing, subtitles, year, season, episode, synopsis, or media type. If not evidenced, use unknown. A title or language hashtag is not proof of spoken audio language.",
     "Allowed mediaType: VOD, Short drama, Series short drama, Music.",
     "Allowed category: Action, Adventure, Animation, Comedy, Crime, Drama, Fantasy, Horror, Mystery, Romance, Sci-Fi, Thriller, War, Western, Musical, Biography, History, Sport, Reality, Other.",
-    "Allowed language: en, fr, ar, tn, other, unknown. Allowed audio: original, dubbed, unknown. Allowed subtitles: none, en, fr, ar, multi, other, unknown.",
+    "Detect the actual spoken language and subtitle languages across ALL languages, not only English/French/Arabic. Return ISO 639-1 two-letter codes where available (examples: en, fr, ar, zh, ja, ko, es, pt, de, it, ru, hi, tr, id, th, vi, fa, ur, bn, pl, nl, sv, no, da, fi, el, he, uk, ro, hu, cs, bg, sr, hr, sw, ms, fil). Use tn only for clearly Tunisian Arabic; use other only when a language is identifiable but has no suitable code, and unknown when evidence is insufficient. For subtitles, return a single ISO code, multi when several are explicitly evidenced, none only when confirmed, otherwise unknown.",
     "Classify short-form scripted narrative dramas as Short drama, including mini drama, micro drama, vertical drama, Chinese short drama, and episodic mobile dramas. Treat explicit metadata hashtags such as #shortdrama, #minidrama, #microdrama, #verticaldrama, and clear title/description phrases as strong evidence; do not require the word episodic if the content is clearly a short drama. Choose Series short drama only when metadata clearly indicates a multi-episode collection/series. Do not classify ordinary short clips, trailers, or short films as Short drama merely because they are brief. Music only for an actual music video/song. Anime maps to VOD + Animation. Confidence is 0-1.",
     "Metadata: "+JSON.stringify(metadata).slice(0,10000),
     "Message hashtags (user hints): "+hashtags.join(" "),
@@ -187,7 +187,7 @@ async function classifyWithGemini(env:Env,metadata:any,hashtags:string[]):Promis
   const raw=payload.candidates?.[0]?.content?.parts?.map((part:any)=>part.text||"").join("")||"";
   const parsed=JSON.parse(raw);
   const types=["VOD","Short drama","Series short drama","Music"], categories=CATEGORIES.map(x=>x.v);
-  const languages=["en","fr","ar","tn","other","unknown"], audios=["original","dubbed","unknown"], subs=["none","en","fr","ar","multi","other","unknown"];
+  const languages=["en","fr","ar","tn","zh","ja","ko","es","pt","de","it","ru","hi","tr","id","th","vi","fa","ur","bn","pl","nl","sv","no","da","fi","el","he","uk","ro","hu","cs","bg","sr","hr","sw","ms","fil","other","unknown"], audios=["original","dubbed","unknown"], subs=["none","multi","other","unknown",...languages.filter(x=>!["other","unknown"].includes(x))];
   return {
     mediaType:types.includes(parsed.mediaType)?parsed.mediaType:"VOD",
     category:categories.includes(parsed.category)?parsed.category:"Other",
