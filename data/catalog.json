@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T10:22:25.741Z",
+  "generated_at": "2026-12-23T10:32:41.619Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 7,
+  "total_videos": 8,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -202,6 +202,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-23T10:22:25.741Z"
+    },
+    {
+      "id": "DAIUmq_BHiU",
+      "title": "💋 تُرك قبل زفافه، لكن المديرة الجميلة همست: فك حزامك واقترب مني أكثر! 🔥",
+      "description": "⚡ رحلة من الضعف إلى القوة، ومن الخسارة إلى الانتصار! استمتعوا بقصص مليئة بالطموح والذكاء وكشف الحقائق والصراعات المثيرة. 🎬\n🔔 اشتركوا وفعّلوا جرس الإشعارات لتصلكم أحدث الأعمال الدرامية القصيرة يومياً. كل يوم قصة جديدة ومفاجآت لا تُنسى! 💥\n⚠️ السلامة أولاً: جميع الحركات يؤديها ممثلون محترفون، ويُمنع تقليدها. الأطفال ممثلون محترفون، والمشاهد الخطرة تمثيل فني تحت إشراف متخصصين. تُصوّر الحيوانات بأمان ولا تتعرض للأذى. المحتوى خيالي.",
+      "thumbnail": "https://i.ytimg.com/vi/DAIUmq_BHiU/maxresdefault.jpg",
+      "duration": 16713,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 234,
+      "archive_url": "https://t.me/c/5901890601/234",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQAD6msro0k8q3QuEVKItqFiAAEroxdd3AACkx8AAvwHYFGZFbZIMEsV7j0E",
+      "media_type": "Series short drama",
+      "category": "Romance",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-23T10:32:41.619Z"
     }
   ]
 }
