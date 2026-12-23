@@ -4,7 +4,8 @@ export interface Env {
   GITHUB_OWNER: string;
   GITHUB_REPO: string;
   ALLOWED_USER_ID: string;
-  WEBHOOK_SECRET: string;\n  TELEGRAM_API_BASE_URL?: string;
+  WEBHOOK_SECRET: string;
+  TELEGRAM_API_BASE_URL?: string;
   CATALOG_ADMIN_SECRET?: string;
   CANDY_API_SECRET?: string;
   GEMINI_API_KEY?: string;
