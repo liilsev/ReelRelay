@@ -1,3 +1,4 @@
+// Telegram Bot API requests use the local Railway endpoint from wrangler.toml.
 export interface Env {
   BOT_TOKEN: string;
   GITHUB_TOKEN: string;
