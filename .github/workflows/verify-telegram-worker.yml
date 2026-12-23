@@ -1,0 +1,33 @@
+name: Verify ReelRelay Telegram Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "telegram-worker/**"
+      - ".github/workflows/verify-telegram-worker.yml"
+
+jobs:
+  verify-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deployed Telegram webhook worker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          EXPECTED_API_BASE: https://telegram-bot-api-production-bb1a58dc.up.railway.app
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN GitHub secret is missing."
+            exit 1
+          fi
+          INFO="$(curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
+          WEBHOOK_URL="$(printf '%s' "$INFO" | jq -r '.result.url // empty')"
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "Telegram has no webhook URL configured."
+            exit 1
+          fi
+          HEALTH_URL="$(node -e 'const u=new URL(process.argv[1]); u.pathname="/__rr-health"; u.search=""; u.hash=""; process.stdout.write(u.toString())' "$WEBHOOK_URL")"
+          HEALTH="$(curl -fsS --max-time 20 "$HEALTH_URL")"
+          printf '%s' "$HEALTH" | jq -e --arg expected "$EXPECTED_API_BASE" '.ok == true and .telegramApiBaseUrl == $expected' >/dev/null
+          echo "Worker is deployed and configured to use the Railway Telegram Bot API."
