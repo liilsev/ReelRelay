@@ -1,0 +1,37 @@
+name: Diagnose ReelRelay Telegram Connection
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/diagnose-telegram-connection.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Railway Bot API, webhook and Cloudflare Worker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          API_BASE: https://telegram-bot-api-production-bb1a58dc.up.railway.app
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then echo "Missing TELEGRAM_BOT_TOKEN secret."; exit 1; fi
+          ME="$(curl -fsS --max-time 15 "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/getMe")"
+          printf '%s' "$ME" | jq -e '.ok == true and .result.is_bot == true' >/dev/null
+          echo "Railway Bot API: authenticated."
+          INFO="$(curl -fsS --max-time 15 "$API_BASE/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
+          printf '%s' "$INFO" | jq -e '.ok == true' >/dev/null
+          URL="$(printf '%s' "$INFO" | jq -r '.result.url // empty')"
+          if [ -z "$URL" ]; then echo "Webhook URL: MISSING"; exit 1; fi
+          echo "Webhook URL: $URL"
+          printf '%s' "$INFO" | jq -r '"Pending Telegram updates: (.result.pending_update_count // 0)", "Last Telegram webhook error: (.result.last_error_message // "none")", "Last webhook error time: (.result.last_error_date // "none")", "Max connections: (.result.max_connections // "default")"'
+          HEALTH_URL="$(node -e 'const u=new URL(process.argv[1]);u.pathname="/__rr-health";u.search="";u.hash="";process.stdout.write(u.toString())' "$URL")"
+          HEALTH="$(curl -fsS --max-time 15 "$HEALTH_URL")"
+          printf '%s' "$HEALTH" | jq -e '.ok == true' >/dev/null
+          echo "Cloudflare Worker health endpoint: reachable."
+          printf '%s' "$HEALTH" | jq -r '"Worker Telegram API base: (.telegramApiBaseUrl)"'
