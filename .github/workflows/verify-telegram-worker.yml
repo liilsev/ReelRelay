@@ -21,7 +21,13 @@ jobs:
             echo "TELEGRAM_BOT_TOKEN GitHub secret is missing."
             exit 1
           fi
-          INFO="$(curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
+          RESPONSE="$(curl -sS -w '\n%{http_code}' "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
+          HTTP_STATUS="${RESPONSE##*$'\n'}"
+          INFO="${RESPONSE%$'\n'*}"
+          if ! printf '%s' "$INFO" | jq -e '.ok == true' >/dev/null 2>&1; then
+            echo "Telegram getWebhookInfo failed (HTTP $HTTP_STATUS): $(printf '%s' "$INFO" | head -c 240)"
+            exit 1
+          fi
           WEBHOOK_URL="$(printf '%s' "$INFO" | jq -r '.result.url // empty')"
           if [ -z "$WEBHOOK_URL" ]; then
             echo "Telegram has no webhook URL configured."
