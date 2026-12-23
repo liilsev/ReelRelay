@@ -229,10 +229,6 @@ async function autoProcessLink(env:Env,chatId:number,rawUrl:string,messageText:s
     await telegramCall(env,"editMessageText",{chat_id:chatId,message_id:status.message_id,text:"⚠️ Smart Brain couldn't complete the analysis: "+reason.slice(0,400)+"\nNo job was queued. Check Gemini configuration and try again."});
   }
 }
-function parseDraft(text: string): Draft | null {");
-  const re=new RegExp("<meta[^>]*(?:"+attr+"=[\\\"']"+escaped+"[\\\"'][^>]*content=[\\\"']([^\\\"']*)|content=[\\\"']([^\\\"']*)[\\\"'][^>]*"+attr+"=[\\\"']"+escaped+"[\\\"'])[^>]*>","i");
-  const m=html.match(re); return (m?.[1]||m?.[2]||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").slice(0,5000);
-}
 async function getVideoMetadata(rawUrl:string) {
   const url=new URL(rawUrl);
   const videoId=youtubeVideoId(url);
