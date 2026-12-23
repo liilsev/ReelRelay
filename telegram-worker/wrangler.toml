@@ -5,3 +5,4 @@ compatibility_date = "2026-12-19"
 [vars]
 GITHUB_OWNER = "liilsev"
 GITHUB_REPO = "ReelRelay"
+TELEGRAM_API_BASE_URL = "https://telegram-bot-api-production-bb1a58dc.up.railway.app"\n
