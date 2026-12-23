@@ -199,12 +199,13 @@ async function classifyWithGemini(env:Env,metadata:any,hashtags:string[]):Promis
   };
 }
 function detectShortDramaEvidence(metadata:any):SmartAnalysis["mediaType"]|null{
+  // Search ordinary title/description/tags as well as hashtags. Match common
+  // short-drama wording in English, Arabic, French, and Chinese.
   const evidence=[metadata?.title,metadata?.description,...(Array.isArray(metadata?.tags)?metadata.tags:[]),...(Array.isArray(metadata?.hashtags)?metadata.hashtags:[])].filter(Boolean).join(" ").toLowerCase();
-  const compact=evidence.replace(/[\\s_-]+/g,"");
-  const explicit=/(#shortdrama|#minidrama|#microdrama|#verticaldrama|short\\s*drama|mini\\s*drama|micro\\s*drama|vertical\\s*drama|short-form\\s*drama|episodic\\s*short\\s*drama|mobile\\s*drama|drama\\s*series|short\\s*series)/i.test(evidence)
+  const explicit=/(#shortdrama|#minidrama|#microdrama|#verticaldrama|short[\s_-]*drama|mini[\s_-]*drama|micro[\s_-]*drama|vertical[\s_-]*drama|short-form[\s_-]*drama|episodic[\s_-]*short[\s_-]*drama|mobile[\s_-]*drama|drama[\s_-]*series|short[\s_-]*series|مسلسلات?\s*قصيرة|دراما\s*قصيرة|دراما\s*قصيره|مسلسل\s*قصير|مسلسلات\s*قصيره|ميني\s*دراما|دراما\s*عمودية|短剧|短劇|微短剧|微短劇)/iu.test(evidence)
     || ["reelshort","dramabox","shortmax","flex tv","flextv","netshort","goodshort"].some(name=>evidence.includes(name));
-  if(!explicit && !/(#shortdrama|#minidrama|#microdrama|#verticaldrama)/.test(compact))return null;
-  const hasSeriesEvidence=/(episode|episodes|ep\\.?\\s*\\d+|season|chapter|part\\s*\\d+|series|complete\\s*drama)/i.test(evidence);
+  if(!explicit)return null;
+  const hasSeriesEvidence=/(episode|episodes|ep\.?\s*\d+|season|chapter|part\s*\d+|series|complete\s*drama|حلقة|الحلقة|الحلقات|الموسم|موسم\s*\d+|الجزء|جزء\s*\d+|第\s*\d+\s*[集季]|全集)/iu.test(evidence);
   return hasSeriesEvidence?"Series short drama":"Short drama";
 }
 function applyUserHashtags(result:SmartAnalysis,hashtags:string[]):SmartAnalysis{
