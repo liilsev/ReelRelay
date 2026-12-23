@@ -22,8 +22,7 @@ jobs:
       - name: Install upload dependency and create tiny test video
         run: |
           npm install --no-save form-data
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          ffmpeg -version
           ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=320x240:d=1 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart /tmp/reelrelay-api-test.mp4
       - name: Upload a temporary test clip to the storage channel and remove it
         env:
