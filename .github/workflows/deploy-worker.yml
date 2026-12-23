@@ -31,9 +31,11 @@ jobs:
             ALLOWED_USER_ID
             WEBHOOK_SECRET
             CANDY_API_SECRET
+            GEMINI_API_KEY
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.REELRELAY_GITHUB_PAT }}
           ALLOWED_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
           WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
           CANDY_API_SECRET: ${{ secrets.CANDY_API_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
