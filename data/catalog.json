@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T21:52:31.557Z",
+  "generated_at": "2026-12-23T22:08:10.582Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 18,
+  "total_videos": 19,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -499,6 +499,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-23T21:52:31.557Z"
+    },
+    {
+      "id": "icBqt8I_Uk4",
+      "title": "شرطي متدرب يوقظ نظامًا خارقًا ويصبح مستشار القضايا الخاصة",
+      "description": "حين يكتشف شرطي متدرب نظامًا خارقًا، تبدأ دراما بوليسية مليئة بحل القضايا وتحول مذهل في مكانته.\\n\\nيجد هان تشن نفسه أمام قدرات استثنائية تساعده على كشف الألغاز والتقدم بسرعة داخل جهاز الشرطة، لكن كل قضية جديدة تقوده إلى أسرار أكثر تعقيدًا. وبينما يثبت نفسه أمام أصحاب الخبرة، تتطور علاقته بليو ييفي من اتفاق ظاهري إلى مشاعر حقيقية. فهل ينجح في كشف الحقيقة والحفاظ على العدالة قبل أن تنقلب القضية التالية عليه؟\\n\\n#دراما #دراما_قصيرة #تحقيق #شرطي_عبقري #أسرار_غامضة",
+      "thumbnail": "https://i.ytimg.com/vi/icBqt8I_Uk4/hqdefault.jpg",
+      "duration": 12466,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 278,
+      "archive_url": "https://t.me/c/5901890601/278",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACARZrLEZKnZFYoPf3cyT4yU8BYV0MSAACoB8AAvwHaFFAvU7z-ne7JT0E",
+      "media_type": "VOD",
+      "category": "Other",
+      "quality": "854p",
+      "audio_language": "unknown",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-23T22:08:10.582Z"
     }
   ]
 }
