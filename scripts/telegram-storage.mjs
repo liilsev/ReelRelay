@@ -70,7 +70,7 @@ export async function uploadToTelegramStorage(filePath, title, caption = "", met
   const infoCaption = buildInfoCaption(title, {
     ...metadata,
     videoId: metadata.videoId || metadata.id || "",
-    source: metadata.source || caption.replace(/^Source:\\s*/i, ""),
+    source: metadata.source || caption.replace(/^Source:\s*/i, ""),
   });
 
   let thumbnailDir;
