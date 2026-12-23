@@ -32,7 +32,7 @@ async function detectVideoHeight(filePath) {
 
 async function telegram(text) {
   if (!botToken || !chatId) return null;
-  const endpoint = `${(process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\\/+$/, "")}/bot${botToken}/sendMessage`;
+  const endpoint = `${(process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\/+$/, "")}/bot${botToken}/sendMessage`;
   // Telegram is only the progress/notification channel. A temporary Telegram
   // outage must never cancel a download or VCDN upload.
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -58,7 +58,7 @@ async function telegram(text) {
 }
 async function editTelegram(messageId, text) {
   if (!messageId) return;
-  await fetch(`${(process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\\/+$/, "")}/bot${botToken}/editMessageText`, {
+  await fetch(`${(process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\/+$/, "")}/bot${botToken}/editMessageText`, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, disable_web_page_preview: true }),
   }).catch(() => {});
