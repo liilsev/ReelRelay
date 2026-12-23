@@ -43,7 +43,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: reelrelay-telegram-mtproto-session
+  group: reelrelay-telegram-bot-api
   cancel-in-progress: false
 
 jobs:
