@@ -41,7 +41,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: reelrelay-download-${{ github.run_id }}
+  group: reelrelay-telegram-mtproto-session
   cancel-in-progress: false
 
 jobs:
