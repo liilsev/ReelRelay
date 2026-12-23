@@ -124,6 +124,7 @@ function safeMediaUrl(raw: string): string | null {
   } catch { return null; }
 }
 
+// ReelRelay Smart Brain: metadata-first classification with Gemini fallback.
 type SmartAnalysis = { mediaType:string; category:string; language:string; audio:string; subtitles:string; confidence:number; reason:string };
 function youtubeVideoId(url:URL):string {
   const host=url.hostname.toLowerCase().replace(/^www\./,"");
