@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-23T21:39:38.929Z",
+  "generated_at": "2026-12-23T21:43:23.915Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 16,
+  "total_videos": 17,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -445,6 +445,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-23T21:39:38.929Z"
+    },
+    {
+      "id": "K6-VXTO1t3Y",
+      "title": "ولد من جديد في الثانوية—هذه المرة حاصر حسناء المدرسة عند الجدار—عاقب عصابة المدرسة!",
+      "description": "【بيان إبداعي / توضيح فني ومتعلق بالسلامة】يُمنع منعًا باتًا على من تقل أعمارهم عن 18 عامًا المشاهدة\n\nطبيعة المحتوى: يقدّم هذا المحتوى بصورة رئيسية مسلسلات قصيرة أصلية، ويُصنّف ضمن المحتوى «الفني» (Artistic) وفق سياسة EDSA الخاصة بمنصة YouTube.\nحماية القاصرين: جميع الشخصيات القاصرة الظاهرة في هذه الحلقة يؤديها ممثلون محترفون أو مشاركون ظهروا بإرادتهم. تم تصوير جميع المشاهد تحت الإشراف المباشر والمستمر للأوصياء القانونيين، لضمان بيئة آمنة ومتوافقة مع القواعد. يُرجى عدم التقليد.\nهدف الإنتاج: يناقش هذا العمل من خلال سرد خيالي موضوعات مثل [على سبيل المثال: فلسفة الحياة / الروابط العائلية / بيئة العمل]، ولا يتضمن أي سلوك خطير أو تحريضي أو غير لائق.",
+      "thumbnail": "https://i.ytimg.com/vi/K6-VXTO1t3Y/maxresdefault.jpg",
+      "duration": 7959,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 272,
+      "archive_url": "https://t.me/c/5901890601/272",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACARBrLEB7ogZDFK9xT-NNHtLT_HXBXAAC9yAAAvwHYFEvvQYbAZwCGD0E",
+      "media_type": "Short drama",
+      "category": "Drama",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-23T21:43:23.915Z"
     }
   ]
 }
