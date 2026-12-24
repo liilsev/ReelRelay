@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T12:04:23.596Z",
+  "generated_at": "2026-12-24T17:49:20.921Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 21,
+  "total_videos": 22,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -580,6 +580,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-24T12:04:23.596Z"
+    },
+    {
+      "id": "cAlQLM8mU4w",
+      "title": "🔥 زوجتي تركتني لحبيبها الثري! يوم الطلاق أيقظت نظام الثراء: فندق فاخر وبطاقة بلا حد!",
+      "description": "🎬 💗مرحبًا بالجميع، أهلاً بكم في 💗عالم الأبطال\n\n💎 أفضل وأجمل الدرامات الصينية الرومانسية! 💎\n\n🎬 مسلسلات صينية عالية الجودة بدبلجة فرنسية احترافية، اكتشفوا سحر الحب والرومانسية والقصص المليئة بالمفاجآت! 💕\n\nاشتركوا في القناة واستمتعوا بأجمل لحظات الدراما الصينية! 🌹\n\n\\#دراما_صينية #مسلسلات #CDrama #رومانسية #حب #فيلم #دراما_قصيرة #CEO",
+      "thumbnail": "https://i.ytimg.com/vi/cAlQLM8mU4w/maxresdefault.jpg",
+      "duration": 7807,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 288,
+      "archive_url": "https://t.me/c/5901890601/288",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACASBrLVsgot10n9o0Hsm6SAytDA_rtgACCCMAAnIGcFF_k_oB9eF-hz0E",
+      "media_type": "Short drama",
+      "category": "Drama",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-24T17:49:20.921Z"
     }
   ]
 }
