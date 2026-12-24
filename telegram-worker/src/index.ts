@@ -1,3 +1,5 @@
+import { handleTelegramAuth } from "./telegram-auth";
+
 // Telegram Bot API requests use the local Railway endpoint from wrangler.toml.
 export interface Env {
   BOT_TOKEN: string;
@@ -10,6 +12,8 @@ export interface Env {
   CATALOG_ADMIN_SECRET?: string;
   CANDY_API_SECRET?: string;
   GEMINI_API_KEY?: string;
+  TELEGRAM_OIDC_CLIENT_ID: string;
+  TELEGRAM_OIDC_CLIENT_SECRET: string;
 }
 
 type TelegramMessage = {
@@ -449,6 +453,8 @@ async function candyDramasApi(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const authResponse = await handleTelegramAuth(request, env);
+    if (authResponse) return authResponse;
     if (url.pathname === "/__rr-health") return Response.json({ ok: true, telegramApiBaseUrl: env.TELEGRAM_API_BASE_URL || "https://api.telegram.org" });
     if (url.pathname === "/api/dramas") return candyDramasApi(request, env);
     if (url.pathname === "/admin/catalog") return catalogAdmin(request, env);
