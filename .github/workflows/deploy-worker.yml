@@ -59,7 +59,8 @@ jobs:
         run: |
           RESPONSE="$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
             --data-urlencode "url=https://reelrelay-telegram.liilsev.workers.dev/" \
-            --data-urlencode "secret_token=${WEBHOOK_SECRET}")"
+            --data-urlencode "secret_token=${WEBHOOK_SECRET}" \
+            --data-urlencode 'allowed_updates=["message","callback_query","my_chat_member"]')"
           printf '%s' "$RESPONSE" | jq -e '.ok == true' >/dev/null
           echo "Telegram webhook is configured."
         env:
