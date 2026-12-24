@@ -135,7 +135,7 @@ async function runYtDlp(args, options = {}) {
 async function publishStoredVideoToDestination(archive) {
   if (!chatId) throw new Error("Destination channel ID is missing.");
   if (!archive?.channel_id || !archive?.message_id) throw new Error("Private Telegram archive message details are missing.");
-  const apiBase = (process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\\/+$/, "");
+  const apiBase = (process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\/+$/, "");
   const endpoint = apiBase + "/bot" + botToken + "/copyMessage";
   const response = await fetch(endpoint, {
     method: "POST",
