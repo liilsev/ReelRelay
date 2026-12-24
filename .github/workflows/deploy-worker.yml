@@ -25,14 +25,25 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: telegram-worker
           command: deploy
-          secrets: |
-            BOT_TOKEN
-            GITHUB_TOKEN
-            ALLOWED_USER_ID
-            WEBHOOK_SECRET
-            GEMINI_API_KEY
-            TELEGRAM_OIDC_CLIENT_ID
-            TELEGRAM_OIDC_CLIENT_SECRET
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.REELRELAY_GITHUB_PAT }}
+          ALLOWED_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+
+      - name: Upload Worker secrets after deployment
+        working-directory: telegram-worker
+        run: |
+          jq -n \
+            --arg BOT_TOKEN "$BOT_TOKEN" \
+            --arg GITHUB_TOKEN "$GITHUB_TOKEN" \
+            --arg ALLOWED_USER_ID "$ALLOWED_USER_ID" \
+            --arg WEBHOOK_SECRET "$WEBHOOK_SECRET" \
+            --arg GEMINI_API_KEY "$GEMINI_API_KEY" \
+            --arg TELEGRAM_OIDC_CLIENT_ID "$TELEGRAM_OIDC_CLIENT_ID" \
+            --arg TELEGRAM_OIDC_CLIENT_SECRET "$TELEGRAM_OIDC_CLIENT_SECRET" \
+            '{BOT_TOKEN:$BOT_TOKEN,GITHUB_TOKEN:$GITHUB_TOKEN,ALLOWED_USER_ID:$ALLOWED_USER_ID,WEBHOOK_SECRET:$WEBHOOK_SECRET,GEMINI_API_KEY:$GEMINI_API_KEY,TELEGRAM_OIDC_CLIENT_ID:$TELEGRAM_OIDC_CLIENT_ID,TELEGRAM_OIDC_CLIENT_SECRET:$TELEGRAM_OIDC_CLIENT_SECRET}' |
+            npx wrangler secret bulk
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.REELRELAY_GITHUB_PAT }}
