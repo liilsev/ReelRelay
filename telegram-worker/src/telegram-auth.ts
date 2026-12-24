@@ -20,6 +20,24 @@ async function sign(value:string,secret:string) {
 async function verify(value:string,signature:string,secret:string) {
   try { return await crypto.subtle.verify("HMAC",await hmacKey(secret),unb64u(signature),enc.encode(value)); } catch { return false; }
 }
+async function stateKey(secret:string) {
+  const digest=await crypto.subtle.digest("SHA-256",enc.encode(secret));
+  return crypto.subtle.importKey("raw",digest,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+}
+async function sealState(data:unknown,secret:string) {
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},await stateKey(secret),enc.encode(JSON.stringify(data)));
+  const combined=new Uint8Array(iv.length+encrypted.byteLength);
+  combined.set(iv,0); combined.set(new Uint8Array(encrypted),iv.length);
+  return b64u(combined);
+}
+async function openState(value:string,secret:string) {
+  const combined=unb64u(value);
+  if(combined.length<29) throw new Error("invalid_state");
+  const iv=combined.slice(0,12), ciphertext=combined.slice(12);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},await stateKey(secret),ciphertext);
+  return JSON.parse(new TextDecoder().decode(plain));
+}
 function json(data:unknown,status=200) {
   return Response.json(data,{status,headers:{"cache-control":"no-store","pragma":"no-cache"}});
 }
@@ -73,10 +91,9 @@ export async function handleTelegramAuth(request:Request,env:TelegramAuthEnv):Pr
     if(request.method!=="GET") return new Response("Method not allowed",{status:405});
     const code=url.searchParams.get("code")||"", state=url.searchParams.get("state")||"";
     if(url.searchParams.has("error")) return redirectError(url.searchParams.get("error")||"telegram_login_failed");
-    const parts=state.split(".");
-    if(!code||parts.length!==2||!await verify(parts[0],parts[1],env.TELEGRAM_OIDC_CLIENT_SECRET)) return redirectError("invalid_or_expired_login_state");
+    if(!code||!state) return redirectError("invalid_or_expired_login_state");
     let stateData:any;
-    try { stateData=JSON.parse(new TextDecoder().decode(unb64u(parts[0]))); } catch { return redirectError("invalid_login_state"); }
+    try { stateData=await openState(state,env.TELEGRAM_OIDC_CLIENT_SECRET); } catch { return redirectError("invalid_login_state"); }
     if(Number(stateData.exp)<=Math.floor(Date.now()/1000)) return redirectError("login_state_expired");
     const redirectUri=url.origin+"/auth/telegram/callback";
     const basic=btoa(env.TELEGRAM_OIDC_CLIENT_ID+":"+env.TELEGRAM_OIDC_CLIENT_SECRET);
@@ -96,8 +113,7 @@ export async function handleTelegramAuth(request:Request,env:TelegramAuthEnv):Pr
   if(url.pathname==="/auth/telegram/start") {
     if(request.method!=="GET") return new Response("Method not allowed",{status:405});
     const verifier=random(48), nonce=random(24), challenge=b64u(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(verifier))));
-    const stateData=b64u(enc.encode(JSON.stringify({verifier,nonce,exp:Math.floor(Date.now()/1000)+600})));
-    const state=stateData+"."+await sign(stateData,env.TELEGRAM_OIDC_CLIENT_SECRET);
+    const state=await sealState({verifier,nonce,exp:Math.floor(Date.now()/1000)+600},env.TELEGRAM_OIDC_CLIENT_SECRET);
     const authUrl=new URL(ISSUER+"/auth");
     authUrl.search=new URLSearchParams({client_id:env.TELEGRAM_OIDC_CLIENT_ID,redirect_uri:url.origin+"/auth/telegram/callback",response_type:"code",scope:"openid profile telegram:bot_access",state,nonce,code_challenge:challenge,code_challenge_method:"S256"}).toString();
     return Response.redirect(authUrl.toString(),302);
