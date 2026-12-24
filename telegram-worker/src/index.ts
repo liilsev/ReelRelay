@@ -490,11 +490,17 @@ async function registerBotAdminChannel(env: Env, update: TelegramChatMemberUpdat
 }
 async function findEligibleDestination(env: Env, userId: number): Promise<RegisteredChannel | null> {
   const { channels } = await readRegisteredChannels(env);
+  const me: any = await telegramCall(env, "getMe", {});
   for (const channel of channels) {
     try {
-      const member: any = await telegramCall(env, "getChatMember", { chat_id: channel.chat_id, user_id: userId });
-      if (member.status === "administrator" || member.status === "creator") return channel;
-    } catch { /* Fail closed when the bot or user is no longer eligible. */ }
+      const [botMember, userMember]: any[] = await Promise.all([
+        telegramCall(env, "getChatMember", { chat_id: channel.chat_id, user_id: me.id }),
+        telegramCall(env, "getChatMember", { chat_id: channel.chat_id, user_id: userId }),
+      ]);
+      const botIsAdmin = botMember.status === "administrator" || botMember.status === "creator";
+      const userIsAdmin = userMember.status === "administrator" || userMember.status === "creator";
+      if (botIsAdmin && userIsAdmin) return channel;
+    } catch { /* Fail closed if Telegram cannot verify either membership. */ }
   }
   return null;
 }
