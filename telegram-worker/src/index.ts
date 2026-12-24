@@ -19,8 +19,10 @@ export interface Env {
 type TelegramMessage = {
   message_id: number;
   text?: string;
+  caption?: string;
   chat: { id: number; type: string };
   from?: { id: number };
+  forward_origin?: { type: string; chat?: { id: number; title?: string; username?: string; type?: string } };
   reply_to_message?: { text?: string };
 };
 type TelegramCallback = {
@@ -585,11 +587,37 @@ export default {
 
       const message=update.message;
       const text=message?.text?.trim()||"";
-      if (!message || !text) return new Response("OK");
+      if (!message) return new Response("OK");
       if (message.chat.type!=="private" || !message.from?.id) {
         if (message.chat.type!=="private") await reply(env,message.chat.id,"Please send links to me in a private chat.");
         return new Response("OK");
       }
+      // Register a channel when its owner forwards any post from it to the bot.
+      // This also repairs channels that were already bot-admin before the webhook was configured.
+      const forwardedChannel = message.forward_origin?.type === "channel" ? message.forward_origin.chat : undefined;
+      if (forwardedChannel?.id) {
+        const bot: any = await telegramCall(env, "getMe", {});
+        const [botMember, userMember]: any[] = await Promise.all([
+          telegramCall(env, "getChatMember", { chat_id: forwardedChannel.id, user_id: bot.id }),
+          telegramCall(env, "getChatMember", { chat_id: forwardedChannel.id, user_id: message.from.id }),
+        ]);
+        const botIsAdmin = botMember.status === "administrator" || botMember.status === "creator";
+        const userIsAdmin = userMember.status === "administrator" || userMember.status === "creator";
+        if (!botIsAdmin || !userIsAdmin) {
+          await reply(env, message.chat.id, "🚫 I can register this channel only when both you and ReelRelay are channel admins. Nothing was saved.");
+          return new Response("OK");
+        }
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const current = await readRegisteredChannels(env);
+          const channels = current.channels.filter(c => Number(c.chat_id) !== Number(forwardedChannel.id));
+          channels.push({ chat_id: forwardedChannel.id, title: forwardedChannel.title || forwardedChannel.username || String(forwardedChannel.id), added_at: new Date().toISOString() });
+          try { await writeRegisteredChannels(env, channels, current.sha); break; }
+          catch (error) { if (attempt === 2) throw error; }
+        }
+        await reply(env, message.chat.id, "✅ Channel registered: " + (forwardedChannel.title || forwardedChannel.username || forwardedChannel.id) + "\nI'll publish there only when you are still an admin. Forward a post from another channel to register it too.");
+        return new Response("OK");
+      }
+      if (!text) return new Response("OK");
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
       if (draft) {
         const destination = await findEligibleDestination(env, message.from.id);
