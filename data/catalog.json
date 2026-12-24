@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T17:49:20.921Z",
+  "generated_at": "2026-12-24T21:32:07.439Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 22,
+  "total_videos": 23,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -607,6 +607,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-24T17:49:20.921Z"
+    },
+    {
+      "id": "tS8nzAQg_8k",
+      "title": "Balti - Ya Hasra (Official Music Video)",
+      "description": "Balti - Ya Hasra (Official Music Video)\n\n•Directed by: Kwifya\n•Produced by: Balti Productions, Chabaka\n•Lyrics: Balti, Ridha Chairi\n•Composition: Balti\n•Music Production: Jimmy Haddad\n•Recording: Balti Studio, Hbibzgang\n•Graphic: Osamadzn\n•VFX: Progetista\n\n♪ Listen to 𝐁𝐚𝐥𝐭𝐢 on the digital platforms:\n\nConnect with 𝐁𝐚𝐥𝐭𝐢 on the social media platforms:\n\n© Digital Distribution: @ChabakaOfficial",
+      "thumbnail": "https://i.ytimg.com/vi_webp/tS8nzAQg_8k/maxresdefault.webp",
+      "duration": 342,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 294,
+      "archive_url": "https://t.me/c/5901890601/294",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACASZrLY9V8rO9Gv3f-YcwPAHROZ_TKQACWyMAAnIGcFFAZf20Z951ij0E",
+      "media_type": "Music",
+      "category": "Musical",
+      "quality": "1080p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-24T21:32:07.439Z"
     }
   ]
 }
