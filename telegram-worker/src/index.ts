@@ -622,7 +622,7 @@ export default {
         const destination = await findEligibleDestination(env, message.from.id);
         if (!destination) { await reply(env,message.chat.id,"🚫 No eligible destination channel found. The bot must be an admin in a channel, and you must also be an admin there. Nothing was posted."); return new Response("OK"); }
         const parsed = new URL(safeMediaUrl(text)!);
-        if (parsed.searchParams.has("list") && !parsed.searchParams.has("v")) { await reply(env,message.chat.id,"🚫 Playlist publishing is temporarily disabled until its scheduled mirror can enforce the same channel-admin checks. No channel was changed."); return new Response("OK"); }
+        if ((parsed.searchParams.has("list") && !parsed.searchParams.has("v")) || parsed.pathname.toLowerCase()==="/playlist") { await reply(env,message.chat.id,"🚫 Playlist publishing is temporarily disabled until its scheduled mirror can enforce the same channel-admin checks. No channel was changed."); return new Response("OK"); }
         await autoProcessLink(env,message.chat.id,destination.chat_id,safeMediaUrl(text)!,text);
       } else if (["/start","/help","❔ Help"].includes(text)) {
         await reply(env,message.chat.id,"🎬 ReelRelay\n\nUse the menu below to add content, check the bot, or open your catalog.",{reply_markup:mainMenu()});
