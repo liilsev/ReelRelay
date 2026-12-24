@@ -247,8 +247,7 @@ async function autoProcessLink(env:Env,chatId:number,targetChatId:number,rawUrl:
     analysis=applyUserHashtags(analysis,hashtags);
     const common={chat_id:String(targetChatId),media_type:analysis.mediaType,category:analysis.category,audio_language:analysis.language,audio_type:analysis.audio,subtitles:analysis.subtitles};
     if(isPlaylist)await dispatch(env,"telegram-mirror.yml",{playlist_url:rawUrl,...common});
-    else await dispatch(env,"telegram-download.yml",{url:rawUrl,...common});
-    const confidence=analysis.confidence>=0.65?"High":analysis.confidence>=0.4?"Medium":"Low";
+    else await dispatch(env,"telegram-download.yml",{url:rawUrl,...common});    const confidence=analysis.confidence>=0.65?"High":analysis.confidence>=0.4?"Medium":"Low";
     const message="✅ Smart Brain analysis complete\n\n"+(metadata.title?"🎬 "+metadata.title+"\n":"")+"Type: "+analysis.mediaType+"\nCategory: "+analysis.category+"\nAudio: "+analysis.language+" · "+analysis.audio+"\nSubtitles: "+analysis.subtitles+"\nConfidence: "+confidence+(hashtags.length?"\nYour hashtags: "+hashtags.join(" "):"")+"\n\n🚀 "+(isPlaylist?"Playlist import":"Download")+" queued.\n"+analysis.reason;
     await telegramCall(env,"editMessageText",{chat_id:chatId,message_id:status.message_id,text:message});
   }catch(error){
@@ -497,8 +496,7 @@ async function findEligibleDestination(env: Env, userId: number): Promise<Regist
       const [botMember, userMember]: any[] = await Promise.all([
         telegramCall(env, "getChatMember", { chat_id: channel.chat_id, user_id: me.id }),
         telegramCall(env, "getChatMember", { chat_id: channel.chat_id, user_id: userId }),
-      ]);
-      const botIsAdmin = botMember.status === "administrator" || botMember.status === "creator";
+      ]);      const botIsAdmin = botMember.status === "administrator" || botMember.status === "creator";
       const userIsAdmin = userMember.status === "administrator" || userMember.status === "creator";
       if (botIsAdmin && userIsAdmin) return channel;
     } catch { /* Fail closed if Telegram cannot verify either membership. */ }
@@ -572,7 +570,15 @@ export default {
 
     // Atomically claim the Telegram update. Durable Objects serialize claims,
     // unlike the edge cache, so concurrent webhook retries cannot both process it.
-    const dedupId = env.WEBHOOK_DEDUP.idFromName(String(update.update_id));
+    // Deduplicate by the actual Telegram message identity as well as update delivery.
+    // Telegram message_id is stable for retries and protects against duplicate webhook
+    // deliveries that arrive with different update envelopes.
+    const deliveryKey = update.message
+      ? `message:${update.message.chat.id}:${update.message.message_id}`
+      : update.callback_query
+        ? `callback:${update.callback_query.id}`
+        : `update:${update.update_id}`;
+    const dedupId = env.WEBHOOK_DEDUP.idFromName(deliveryKey);
     const dedup = env.WEBHOOK_DEDUP.get(dedupId);
     const claim = await dedup.fetch("https://webhook-dedup/claim", { method: "POST" });
     if (claim.status === 409) return new Response("OK");
