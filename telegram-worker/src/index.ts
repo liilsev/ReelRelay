@@ -603,14 +603,23 @@ export default {
       const forwardedChannel = message.forward_origin?.type === "channel" ? message.forward_origin.chat : undefined;
       if (forwardedChannel?.id) {
         const bot: any = await telegramCall(env, "getMe", {});
-        const [botMember, userMember]: any[] = await Promise.all([
-          telegramCall(env, "getChatMember", { chat_id: forwardedChannel.id, user_id: bot.id }),
-          telegramCall(env, "getChatMember", { chat_id: forwardedChannel.id, user_id: message.from.id }),
-        ]);
-        const botIsAdmin = botMember.status === "administrator" || botMember.status === "creator";
-        const userIsAdmin = userMember.status === "administrator" || userMember.status === "creator";
+        let botMember: any, userMember: any;
+        try {
+          [botMember, userMember] = await Promise.all([
+            telegramCall(env, "getChatMember", { chat_id: forwardedChannel.id, user_id: bot.id }),
+            telegramCall(env, "getChatMember", { chat_id: forwardedChannel.id, user_id: message.from.id }),
+          ]);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : "Telegram membership lookup failed";
+          await reply(env, message.chat.id, "⚠️ Telegram could not verify channel permissions. Nothing was saved. Details: " + detail.slice(0, 350));
+          return new Response("OK");
+        }
+        const botStatus = String(botMember?.status || "unknown");
+        const userStatus = String(userMember?.status || "unknown");
+        const botIsAdmin = botStatus === "administrator" || botStatus === "creator";
+        const userIsAdmin = userStatus === "administrator" || userStatus === "creator";
         if (!botIsAdmin || !userIsAdmin) {
-          await reply(env, message.chat.id, "🚫 I can register this channel only when both you and ReelRelay are channel admins. Nothing was saved.");
+          await reply(env, message.chat.id, "🚫 Channel not registered. Telegram reports:\nReelRelay: " + botStatus + "\nYou: " + userStatus + "\nBoth must be administrator/creator. Nothing was saved.");
           return new Response("OK");
         }
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -627,7 +636,14 @@ export default {
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
       if (draft) {
         const destination = await findEligibleDestination(env, message.from.id);
-        if (!destination) { await reply(env,message.chat.id,"🚫 No eligible destination channel found. The bot must be an admin in a channel, and you must also be an admin there. Nothing was posted."); return new Response("OK"); }
+        if (!destination) {
+          const registered = await readRegisteredChannels(env);
+          const reason = registered.channels.length
+            ? "I checked " + registered.channels.length + " registered channel(s), but Telegram did not confirm that both ReelRelay and you are admins."
+            : "No channels are registered yet. Forward a post from the channel to ReelRelay once; I'll verify both admin roles before saving it.";
+          await reply(env,message.chat.id,"🚫 No eligible destination channel found. " + reason + " Nothing was posted.");
+          return new Response("OK");
+        }
         if (draft.kind==="playlist") { await reply(env,message.chat.id,"🚫 Playlist publishing is temporarily disabled until its scheduled mirror can enforce the same channel-admin checks. No channel was changed."); return new Response("OK"); }
         const mediaUrl=safeMediaUrl(text);
         if (!mediaUrl) { await reply(env,message.chat.id,"Please reply with a valid http:// or https:// media URL."); return new Response("OK"); }
