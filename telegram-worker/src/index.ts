@@ -29,7 +29,8 @@ type TelegramCallback = {
   from: { id: number };
   message?: { chat: { id: number }; message_id: number };
 };
-type TelegramUpdate = { update_id: number; message?: TelegramMessage; callback_query?: TelegramCallback };
+type TelegramChatMemberUpdate = { chat: { id: number; type: string; title?: string; username?: string }; new_chat_member: { status: string; user: { id: number } } };
+type TelegramUpdate = { update_id: number; message?: TelegramMessage; callback_query?: TelegramCallback; my_chat_member?: TelegramChatMemberUpdate };
 
 type Draft = { kind: "video" | "playlist"; mediaType: string; category: string; language: string; audio: string; subtitles: string };
 const MEDIA_TYPES = [{t:"📺 VOD",v:"VOD"},{t:"🔥 Short drama",v:"Short drama"},{t:"🎬 Series short drama",v:"Series short drama"},{t:"🎵 Music",v:"Music"}];
@@ -227,7 +228,7 @@ function applyUserHashtags(result:SmartAnalysis,hashtags:string[]):SmartAnalysis
   for(const item of hashtags){const rule=rules[item.replace(/^#/,"").toLowerCase()];if(rule){if(rule.mediaType)next.mediaType=rule.mediaType;if(rule.category)next.category=rule.category;}}
   return next;
 }
-async function autoProcessLink(env:Env,chatId:number,rawUrl:string,messageText:string){
+async function autoProcessLink(env:Env,chatId:number,targetChatId:number,rawUrl:string,messageText:string){
   const parsedUrl=new URL(rawUrl),videoId=youtubeVideoId(parsedUrl);
   const isPlaylist=!!parsedUrl.searchParams.get("list")&&!videoId||parsedUrl.pathname.toLowerCase()==="/playlist";
   const hashtags=[...new Set([...messageText.matchAll(/#[\p{L}\p{N}_]+/gu)].map(m=>m[0].toLowerCase()))].slice(0,20);
@@ -241,7 +242,7 @@ async function autoProcessLink(env:Env,chatId:number,rawUrl:string,messageText:s
     // Apply metadata hashtags first, then the sender's hashtags so explicit user hints win.
     analysis=applyUserHashtags(analysis,Array.isArray(metadata.hashtags)?metadata.hashtags:[]);
     analysis=applyUserHashtags(analysis,hashtags);
-    const common={chat_id:String(chatId),media_type:analysis.mediaType,category:analysis.category,audio_language:analysis.language,audio_type:analysis.audio,subtitles:analysis.subtitles};
+    const common={chat_id:String(targetChatId),media_type:analysis.mediaType,category:analysis.category,audio_language:analysis.language,audio_type:analysis.audio,subtitles:analysis.subtitles};
     if(isPlaylist)await dispatch(env,"telegram-mirror.yml",{playlist_url:rawUrl,...common});
     else await dispatch(env,"telegram-download.yml",{url:rawUrl,...common});
     const confidence=analysis.confidence>=0.65?"High":analysis.confidence>=0.4?"Medium":"Low";
@@ -450,6 +451,51 @@ async function candyDramasApi(request: Request, env: Env): Promise<Response> {
   return Response.json({ ok: true, action: existing >= 0 ? "updated" : "created", drama_id: id, total_dramas: catalog.dramas.length }, { headers: cors });
 }
 
+
+type RegisteredChannel = { chat_id: number; title: string; added_at: string };
+async function readRegisteredChannels(env: Env): Promise<{ channels: RegisteredChannel[]; sha?: string }> {
+  const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/telegram-channels.json?ref=main`;
+  const response = await fetch(endpoint, { headers: { accept: "application/vnd.github+json", authorization: "Bearer " + env.GITHUB_TOKEN, "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Telegram-Bot" } });
+  if (response.status === 404) return { channels: [] };
+  if (!response.ok) throw new Error("Could not read registered Telegram channels (GitHub HTTP " + response.status + ").");
+  const file: any = await response.json();
+  const raw = atob(String(file.content || "").replace(/\s/g, ""));
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+  const parsed = JSON.parse(new TextDecoder().decode(bytes));
+  return { channels: Array.isArray(parsed.channels) ? parsed.channels : [], sha: file.sha };
+}
+async function writeRegisteredChannels(env: Env, channels: RegisteredChannel[], sha?: string): Promise<void> {
+  const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/telegram-channels.json`;
+  const raw = JSON.stringify({ version: 1, channels }, null, 2) + "\n";
+  const encoded = btoa(Array.from(new TextEncoder().encode(raw), b => String.fromCharCode(b)).join(""));
+  const response = await fetch(endpoint, { method: "PUT", headers: { accept: "application/vnd.github+json", authorization: "Bearer " + env.GITHUB_TOKEN, "content-type": "application/json", "x-github-api-version": "2022-11-28", "user-agent": "ReelRelay-Telegram-Bot" }, body: JSON.stringify({ message: "Update registered Telegram bot-admin channels", content: encoded, ...(sha ? { sha } : {}), branch: "main" }) });
+  if (!response.ok) throw new Error("Could not save registered Telegram channels (GitHub HTTP " + response.status + ").");
+}
+async function registerBotAdminChannel(env: Env, update: TelegramChatMemberUpdate): Promise<void> {
+  if (!["channel", "supergroup"].includes(update.chat.type)) return;
+  const me: any = await telegramCall(env, "getMe", {});
+  if (Number(update.new_chat_member.user.id) !== Number(me.id)) return;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readRegisteredChannels(env);
+    const channels = current.channels.filter(c => Number(c.chat_id) !== Number(update.chat.id));
+    if (update.new_chat_member.status === "administrator" || update.new_chat_member.status === "creator") {
+      channels.push({ chat_id: update.chat.id, title: update.chat.title || update.chat.username || String(update.chat.id), added_at: new Date().toISOString() });
+    }
+    try { await writeRegisteredChannels(env, channels, current.sha); return; }
+    catch (error) { if (attempt === 2) throw error; }
+  }
+}
+async function findEligibleDestination(env: Env, userId: number): Promise<RegisteredChannel | null> {
+  const { channels } = await readRegisteredChannels(env);
+  for (const channel of channels) {
+    try {
+      const member: any = await telegramCall(env, "getChatMember", { chat_id: channel.chat_id, user_id: userId });
+      if (member.status === "administrator" || member.status === "creator") return channel;
+    } catch { /* Fail closed when the bot or user is no longer eligible. */ }
+  }
+  return null;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -492,9 +538,11 @@ export default {
     try { update=await request.json() as TelegramUpdate; } catch { return new Response("Bad request",{status:400}); }
 
     try {
+      if (update.my_chat_member) { await registerBotAdminChannel(env, update.my_chat_member); return new Response("OK"); }
+
       const cb=update.callback_query;
       if (cb) {
-        if (String(cb.from.id)!==env.ALLOWED_USER_ID || !cb.message) { await answerCallback(env,cb.id); return new Response("OK"); }
+        if (!cb.message) { await answerCallback(env,cb.id); return new Response("OK"); }
         await answerCallback(env,cb.id);
         const p=(cb.data||"").split("|");
         const chatId=cb.message.chat.id;
@@ -537,12 +585,15 @@ export default {
       const message=update.message;
       const text=message?.text?.trim()||"";
       if (!message || !text) return new Response("OK");
-      if (message.chat.type!=="private" || String(message.from?.id||"")!==env.ALLOWED_USER_ID) {
-        await reply(env,message.chat.id,"This is a private ReelRelay bot. Access is not enabled for this account.");
+      if (message.chat.type!=="private" || !message.from?.id) {
+        if (message.chat.type!=="private") await reply(env,message.chat.id,"Please send links to me in a private chat.");
         return new Response("OK");
       }
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
       if (draft) {
+        const destination = await findEligibleDestination(env, message.from.id);
+        if (!destination) { await reply(env,message.chat.id,"🚫 No eligible destination channel found. The bot must be an admin in a channel, and you must also be an admin there. Nothing was posted."); return new Response("OK"); }
+        if (draft.kind==="playlist") { await reply(env,message.chat.id,"🚫 Playlist publishing is temporarily disabled until its scheduled mirror can enforce the same channel-admin checks. No channel was changed."); return new Response("OK"); }
         const mediaUrl=safeMediaUrl(text);
         if (!mediaUrl) { await reply(env,message.chat.id,"Please reply with a valid http:// or https:// media URL."); return new Response("OK"); }
         if (isMyDramaUrl(mediaUrl)) {
@@ -560,14 +611,18 @@ export default {
           );
           return new Response("OK");
         }
-        const inputs={url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
+        const inputs={url:mediaUrl,chat_id:String(destination.chat_id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles};
         const workflow = draft.kind==="video" ? "telegram-download.yml" : "telegram-mirror.yml";
         await dispatch(env,workflow,draft.kind==="video" ? inputs : {playlist_url:mediaUrl,chat_id:String(message.chat.id),media_type:draft.mediaType,category:draft.category,audio_language:draft.language,audio_type:draft.audio,subtitles:draft.subtitles});
         const queuedAt = Math.floor(Date.now() / 1000);
         await reply(env,message.chat.id,`Queued!\nImport: ${draft.kind}\nVideo type: ${draft.mediaType}\nCategory: ${draft.category}\nAudio: ${draft.language} · ${draft.audio}\nSubtitles: ${draft.subtitles}`,
           { reply_markup: keyboard([[{text:"🛑 Cancel this job",data:`rr|cancel|${workflow}|${queuedAt}`} ]]) });
       } else if (safeMediaUrl(text)) {
-        await autoProcessLink(env,message.chat.id,safeMediaUrl(text)!,text);
+        const destination = await findEligibleDestination(env, message.from.id);
+        if (!destination) { await reply(env,message.chat.id,"🚫 No eligible destination channel found. The bot must be an admin in a channel, and you must also be an admin there. Nothing was posted."); return new Response("OK"); }
+        const parsed = new URL(safeMediaUrl(text)!);
+        if (parsed.searchParams.has("list") && !parsed.searchParams.has("v")) { await reply(env,message.chat.id,"🚫 Playlist publishing is temporarily disabled until its scheduled mirror can enforce the same channel-admin checks. No channel was changed."); return new Response("OK"); }
+        await autoProcessLink(env,message.chat.id,destination.chat_id,safeMediaUrl(text)!,text);
       } else if (["/start","/help","❔ Help"].includes(text)) {
         await reply(env,message.chat.id,"🎬 ReelRelay\n\nUse the menu below to add content, check the bot, or open your catalog.",{reply_markup:mainMenu()});
       } else if (["/add","➕ Add content"].includes(text)) {
