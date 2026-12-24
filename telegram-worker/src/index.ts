@@ -14,6 +14,7 @@ export interface Env {
   GEMINI_API_KEY?: string;
   TELEGRAM_OIDC_CLIENT_ID: string;
   TELEGRAM_OIDC_CLIENT_SECRET: string;
+  WEBHOOK_DEDUP: DurableObjectNamespace;
 }
 
 type TelegramMessage = {
@@ -505,6 +506,29 @@ async function findEligibleDestination(env: Env, userId: number): Promise<Regist
   return null;
 }
 
+
+// Atomic per-update Telegram webhook deduplication.
+export class WebhookDeduplicator {
+  private state: DurableObjectState;
+  constructor(state: DurableObjectState) { this.state = state; }
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+    const claimed = await this.state.storage.transaction(async transaction => {
+      if (await transaction.get<number>("claimed_at")) return false;
+      await transaction.put("claimed_at", Date.now());
+      return true;
+    });
+    if (!claimed) return new Response("Duplicate", { status: 409 });
+    await this.state.storage.setAlarm(Date.now() + 24 * 60 * 60 * 1000);
+    return new Response("Claimed", { status: 200 });
+  }
+
+  async alarm(): Promise<void> {
+    await this.state.storage.deleteAll();
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -546,15 +570,13 @@ export default {
     let update:TelegramUpdate;
     try { update=await request.json() as TelegramUpdate; } catch { return new Response("Bad request",{status:400}); }
 
-    // Telegram retries webhook updates when processing takes too long. Claim each
-    // update before doing any work so a retry cannot dispatch a second download.
-    // Keep the marker briefly; Telegram update IDs are unique and never reused.
-    const updateCacheKey = new Request(new URL("/__rr-webhook-update/" + update.update_id, request.url).toString());
-    const updateCache = caches.default;
-    if (await updateCache.match(updateCacheKey)) return new Response("OK");
-    await updateCache.put(updateCacheKey, new Response("processed", {
-      headers: { "Cache-Control": "public, max-age=900" },
-    }));
+    // Atomically claim the Telegram update. Durable Objects serialize claims,
+    // unlike the edge cache, so concurrent webhook retries cannot both process it.
+    const dedupId = env.WEBHOOK_DEDUP.idFromName(String(update.update_id));
+    const dedup = env.WEBHOOK_DEDUP.get(dedupId);
+    const claim = await dedup.fetch("https://webhook-dedup/claim", { method: "POST" });
+    if (claim.status === 409) return new Response("OK");
+    if (!claim.ok) return new Response("Deduplication unavailable", { status: 503 });
 
     try {
       if (update.my_chat_member) { await registerBotAdminChannel(env, update.my_chat_member); return new Response("OK"); }
