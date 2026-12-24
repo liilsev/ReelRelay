@@ -6,3 +6,11 @@ compatibility_date = "2026-12-19"
 GITHUB_OWNER = "liilsev"
 GITHUB_REPO = "ReelRelay"
 TELEGRAM_API_BASE_URL = "https://telegram-bot-api-production-bb1a58dc.up.railway.app"
+
+[[durable_objects.bindings]]
+name = "WEBHOOK_DEDUP"
+class_name = "WebhookDeduplicator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = [ "WebhookDeduplicator" ]
