@@ -132,6 +132,28 @@ async function runYtDlp(args, options = {}) {
 }
 
 
+async function publishStoredVideoToDestination(archive) {
+  if (!chatId) throw new Error("Destination channel ID is missing.");
+  if (!archive?.channel_id || !archive?.message_id) throw new Error("Private Telegram archive message details are missing.");
+  const apiBase = (process.env.TELEGRAM_API_BASE_URL || "https://api.telegram.org").replace(/\\/+$/, "");
+  const endpoint = apiBase + "/bot" + botToken + "/copyMessage";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      chat_id: String(chatId),
+      from_chat_id: String(archive.channel_id),
+      message_id: Number(archive.message_id),
+    }),
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) {
+    throw new Error("Video was saved in private storage, but publishing to your eligible channel failed: " + String(data.description || "Telegram copyMessage error").slice(0, 350));
+  }
+  return data.result;
+}
+
 async function registerTelegramArchive(archive) {
   const bases = (process.env.REELRELAY_STREAM_URL || "").split(",").map(x => { let v = x.trim(); while (v.endsWith("/")) v = v.slice(0, -1); return v; }).filter(Boolean);
   const secret = process.env.REELRELAY_REGISTER_SECRET || "";
@@ -232,6 +254,8 @@ async function main() {
     console.log("Telegram upload filename:", path.basename(filePath));
     await editTelegram(statusId, `✅ Download complete: ${title}\n📦 Saving to your private Telegram channel…`);
     const archive = await uploadToTelegramStorage(filePath, title, `Source: ${url}`, { thumbnail: metadata.thumbnail, description, duration: metadata.duration, quality: actualQuality, mediaType, category: contentCategory, audioLanguage, audioType, subtitles, videoId: String(metadata.id || title), source: url });
+    await editTelegram(statusId, `✅ Saved to private storage: ${title}\\n📤 Publishing the processed video to your eligible channel…`);
+    const published = await publishStoredVideoToDestination(archive);
     let stream = null;
     try {
       stream = await registerTelegramArchive(archive);
@@ -240,7 +264,7 @@ async function main() {
     }
     // The Telegram vault is the only media storage. Do not upload a second
     // copy to VCDN; ThunderGo serves this exact Telegram message.
-    const lines = [`Telegram archive saved: ${title}`, archive.archive_url];
+    const lines = [`✅ Video downloaded and published: ${title}`, `Destination message: https://t.me/c/${String(published.chat?.id || chatId).replace(/^-100/, "")}/${published.message_id}`, `Private archive: ${archive.archive_url}`];
     if (stream?.player_url) lines.push(`ThunderGo player: ${stream.player_url}`);
     if (stream?.raw_url) lines.push(`ThunderGo stream: ${stream.raw_url}`);
     await editTelegram(statusId, lines.join("\n"));
