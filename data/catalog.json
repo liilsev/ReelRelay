@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T10:51:35.593Z",
+  "generated_at": "2026-12-24T12:04:23.596Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 20,
+  "total_videos": 21,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -553,6 +553,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-24T10:51:35.593Z"
+    },
+    {
+      "id": "9MzWUQ2F6xg",
+      "title": "😱 كلما أنقذ الشريرة الجميلة من مصيرها زاده النظام قوة ومنحه مكافآت خارقة!",
+      "description": "اللغة: العربية.\n\nالفئة: ترفيه / دراما.\n\nالجمهور: ليس مخصصًا للأطفال.\n\nقائمة التشغيل: أضف كل حلقة إلى قائمة قلب الطاولة · ميني مسلسلات.\n\nالكلمات المفتاحية: استخدم قائمة الكلمات المفتاحية أعلاه.\n\nالترجمة: أضف ترجمة عربية، ويُفضّل إنجليزية.\n\nالغلاف: نص عربي كبير + وجه البطل + تعبير قوي + لمسة “قبل/بعد” أو “مواجهة”.\n\nالنهاية: اجعل نهاية الحلقة مشوّقة للحلقة التالية.\n\nالحقوق: لا ترفع مواد لا تملك حقوقها، واحفظ ملفات المشروع والأصول.",
+      "thumbnail": "https://i.ytimg.com/vi_webp/9MzWUQ2F6xg/maxresdefault.webp",
+      "duration": 9753,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 286,
+      "archive_url": "https://t.me/c/5901890601/286",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACAR5rLQpHijz1OvKPbm7kf-SVTJft9AACNR8AAnIGaFGCkpSq5cB0Fz0E",
+      "media_type": "VOD",
+      "category": "Other",
+      "quality": "854p",
+      "audio_language": "unknown",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-24T12:04:23.596Z"
     }
   ]
 }
