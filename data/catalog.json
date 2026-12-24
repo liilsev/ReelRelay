@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T21:32:07.439Z",
+  "generated_at": "2026-12-24T21:37:28.048Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 23,
+  "total_videos": 24,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -634,6 +634,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-24T21:32:07.439Z"
+    },
+    {
+      "id": "TEk0tzFi3Ao",
+      "title": "هجرته حبيبته الطماعة—فقير يحصل على نظام حظ وCEO جميلة ومليون دولار!",
+      "description": "【بيان إبداعي / توضيح فني ومتعلق بالسلامة】يُمنع منعًا باتًا على من تقل أعمارهم عن 18 عامًا المشاهدة\n\nطبيعة المحتوى: يقدّم هذا المحتوى بصورة رئيسية مسلسلات قصيرة أصلية، ويُصنّف ضمن المحتوى «الفني» (Artistic) وفق سياسة EDSA الخاصة بمنصة YouTube.\nحماية القاصرين: جميع الشخصيات القاصرة الظاهرة في هذه الحلقة يؤديها ممثلون محترفون أو مشاركون ظهروا بإرادتهم. تم تصوير جميع المشاهد تحت الإشراف المباشر والمستمر للأوصياء القانونيين، لضمان بيئة آمنة ومتوافقة مع القواعد. يُرجى عدم التقليد.\nهدف الإنتاج: يناقش هذا العمل من خلال سرد خيالي موضوعات مثل [على سبيل المثال: فلسفة الحياة / الروابط العائلية / بيئة العمل]، ولا يتضمن أي سلوك خطير أو تحريضي أو غير لائق.",
+      "thumbnail": "https://i.ytimg.com/vi/TEk0tzFi3Ao/maxresdefault.jpg",
+      "duration": 7978,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 304,
+      "archive_url": "https://t.me/c/5901890601/304",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACATBrLZCWZuvx3jArDqWJRzJPoO2DowACXSMAAnIGcFEbHiEGPicUSj0E",
+      "media_type": "Short drama",
+      "category": "Romance",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-24T21:37:28.048Z"
     }
   ]
 }
