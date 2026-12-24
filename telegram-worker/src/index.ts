@@ -452,6 +452,7 @@ async function candyDramasApi(request: Request, env: Env): Promise<Response> {
 }
 
 
+// Fail-closed channel routing: registry membership is only a candidate; Telegram verifies both admins at submit time.
 type RegisteredChannel = { chat_id: number; title: string; added_at: string };
 async function readRegisteredChannels(env: Env): Promise<{ channels: RegisteredChannel[]; sha?: string }> {
   const endpoint = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/telegram-channels.json?ref=main`;
