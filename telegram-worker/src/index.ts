@@ -546,6 +546,16 @@ export default {
     let update:TelegramUpdate;
     try { update=await request.json() as TelegramUpdate; } catch { return new Response("Bad request",{status:400}); }
 
+    // Telegram retries webhook updates when processing takes too long. Claim each
+    // update before doing any work so a retry cannot dispatch a second download.
+    // Keep the marker briefly; Telegram update IDs are unique and never reused.
+    const updateCacheKey = new Request(new URL("/__rr-webhook-update/" + update.update_id, request.url).toString());
+    const updateCache = caches.default;
+    if (await updateCache.match(updateCacheKey)) return new Response("OK");
+    await updateCache.put(updateCacheKey, new Response("processed", {
+      headers: { "Cache-Control": "public, max-age=900" },
+    }));
+
     try {
       if (update.my_chat_member) { await registerBotAdminChannel(env, update.my_chat_member); return new Response("OK"); }
 
