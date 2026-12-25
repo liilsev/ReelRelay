@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-25T09:54:54.674Z",
+  "generated_at": "2026-12-25T10:00:26.881Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 26,
+  "total_videos": 27,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -715,6 +715,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-25T09:54:54.674Z"
+    },
+    {
+      "id": "WlAbD0uaFSI",
+      "title": "كلما أغضب أحدا حصل على مكافأة! عاد إلى الحياة بنظام غامض جعله أغنى رجل!",
+      "description": "ماذا لو كان بإمكانك أن تصبح ثريا بمجرد إغضاب الآخرين؟\nبعد عودته إلى الحياة، يحصل تشين فان على نظام غامض يمنحه مكافآت كلما أثار غضب أحد.\n\nيواجه حبيبته السابقة وخصمه، ويكتسب مهارات جديدة بفضل النظام، ثم يجد نفسه في زواج صوري مع رئيسة إحدى الشركات.\n\nوبين مؤامرات المنافسين وضغوط العائلة، يتعاون الزوجان لمواجهة التحديات، بينما تتحول علاقتهما القائمة على اتفاق إلى مشاعر حقيقية.\n\nبفضل ذكائه وقدرات النظام، يبدأ تشين فان رحلته نحو قمة عالم المال والأعمال. فهل يستطيع تحويل زواجه الصوري إلى حب حقيقي؟\n\nاشترك في قناة «عودة البطل» لمتابعة أقوى الدراما الصينية وقصص صعود الأبطال والقدرات الخارقة والانتقام.\n\n#دراما_صينية #نظام_غامض #عودة_إلى_الحياة #قدرات_خارقة #زواج_صوري #أغنى_رجل #مسلسلات_صينية #عودة_البطل",
+      "thumbnail": "https://i.ytimg.com/vi_webp/WlAbD0uaFSI/maxresdefault.webp",
+      "duration": 6327,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 346,
+      "archive_url": "https://t.me/c/5901890601/346",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACAVprLj65Z_OlVlMZ631uuLJZtxT34wACFykAAnIGeFFQsQrWuau-7j0E",
+      "media_type": "Short drama",
+      "category": "Other",
+      "quality": "854p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-25T10:00:26.881Z"
     }
   ]
 }
