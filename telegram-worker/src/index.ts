@@ -1,4 +1,4 @@
-import { handleTelegramAuth } from "./telegram-auth";
+import { handleTelegramAuth, readSession } from "./telegram-auth";
 
 // Telegram Bot API requests use the local Railway endpoint from wrangler.toml.
 export interface Env {
@@ -233,7 +233,7 @@ function applyUserHashtags(result:SmartAnalysis,hashtags:string[]):SmartAnalysis
   for(const item of hashtags){const rule=rules[item.replace(/^#/,"").toLowerCase()];if(rule){if(rule.mediaType)next.mediaType=rule.mediaType;if(rule.category)next.category=rule.category;}}
   return next;
 }
-async function autoProcessLink(env:Env,chatId:number,targetChatId:number,rawUrl:string,messageText:string){
+async function autoProcessLink(env:Env,chatId:number,targetChatId:number,rawUrl:string,messageText:string):Promise<boolean>{
   const parsedUrl=new URL(rawUrl),videoId=youtubeVideoId(parsedUrl);
   const isPlaylist=!!parsedUrl.searchParams.get("list")&&!videoId||parsedUrl.pathname.toLowerCase()==="/playlist";
   const hashtags=[...new Set([...messageText.matchAll(/#[\p{L}\p{N}_]+/gu)].map(m=>m[0].toLowerCase()))].slice(0,20);
@@ -252,9 +252,11 @@ async function autoProcessLink(env:Env,chatId:number,targetChatId:number,rawUrl:
     else await dispatch(env,"telegram-download.yml",{url:rawUrl,...common});    const confidence=analysis.confidence>=0.65?"High":analysis.confidence>=0.4?"Medium":"Low";
     const message="✅ Smart Brain analysis complete\n\n"+(metadata.title?"🎬 "+metadata.title+"\n":"")+"Type: "+analysis.mediaType+"\nCategory: "+analysis.category+"\nAudio: "+analysis.language+" · "+analysis.audio+"\nSubtitles: "+analysis.subtitles+"\nConfidence: "+confidence+(hashtags.length?"\nYour hashtags: "+hashtags.join(" "):"")+"\n\n🚀 "+(isPlaylist?"Playlist import":"Download")+" queued.\n"+analysis.reason;
     await telegramCall(env,"editMessageText",{chat_id:chatId,message_id:status.message_id,text:message});
+    return true;
   }catch(error){
     const reason=error instanceof Error?error.message:"Unknown error";
     await telegramCall(env,"editMessageText",{chat_id:chatId,message_id:status.message_id,text:"⚠️ Smart Brain couldn't complete the analysis: "+reason.slice(0,400)+"\nNo job was queued. Check Gemini configuration and try again."});
+    return false;
   }
 }
 function parseDraft(text: string): Draft | null {
@@ -534,6 +536,30 @@ export default {
     const url = new URL(request.url);
     const authResponse = await handleTelegramAuth(request, env);
     if (authResponse) return authResponse;
+    if (url.pathname === "/api/telegram/send") {
+      if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
+      const user = await readSession(request, env);
+      if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+      let input: any;
+      try { input = await request.json(); } catch { return Response.json({ error: "bad_json" }, { status: 400 }); }
+      const messageText = typeof input?.text === "string" ? input.text.trim().slice(0, 4000) : "";
+      const mediaUrl = safeMediaUrl(messageText);
+      if (!mediaUrl) return Response.json({ error: "valid_http_url_required", description: "Send a valid http/https link." }, { status: 400 });
+      const parsed = new URL(mediaUrl);
+      if ((parsed.searchParams.has("list") && !parsed.searchParams.has("v")) || parsed.pathname.toLowerCase() === "/playlist") {
+        return Response.json({ error: "playlist_not_supported", description: "Playlist publishing is temporarily disabled until its scheduled mirror can enforce the same channel-admin checks." }, { status: 400 });
+      }
+      const userId = Number(user.sub);
+      if (!Number.isSafeInteger(userId)) return Response.json({ error: "invalid_telegram_user" }, { status: 401 });
+      const destination = await findEligibleDestination(env, userId);
+      if (!destination) {
+        return Response.json({ error: "no_eligible_destination", description: "No eligible channel found. Both you and ReelRelay must be administrators in a registered channel. Nothing was posted." }, { status: 403 });
+      }
+      const processed = await autoProcessLink(env, userId, destination.chat_id, mediaUrl, messageText);
+      return processed
+        ? Response.json({ ok: true, queued: true, destination: destination.title })
+        : Response.json({ error: "processing_failed", description: "ReelRelay could not queue this link. Check the bot reply for details." }, { status: 502 });
+    }
     if (url.pathname === "/__rr-health") return Response.json({ ok: true, telegramApiBaseUrl: env.TELEGRAM_API_BASE_URL || "https://api.telegram.org" });
     if (url.pathname === "/api/dramas") return candyDramasApi(request, env);
     if (url.pathname === "/admin/catalog") return catalogAdmin(request, env);
