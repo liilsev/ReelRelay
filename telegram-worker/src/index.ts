@@ -21,6 +21,8 @@ type TelegramMessage = {
   message_id: number;
   text?: string;
   caption?: string;
+  entities?: Array<{ type?: string; offset?: number; length?: number; url?: string }>;
+  caption_entities?: Array<{ type?: string; offset?: number; length?: number; url?: string }>;
   chat: { id: number; type: string };
   from?: { id: number };
   forward_origin?: { type: string; chat?: { id: number; title?: string; username?: string; type?: string } };
@@ -630,8 +632,14 @@ export default {
       }
 
       const message=update.message;
-      const text=message?.text?.trim()||"";
       if (!message) return new Response("OK");
+      // Browser share sheets may deliver the URL as a caption rather than text.
+      // Also support Telegram text_link entities whose visible text is not a URL.
+      const rawText = (message.text || message.caption || "").trim();
+      const entities = message.text ? (message.entities || []) : (message.caption_entities || []);
+      const entityUrl = entities.find(entity => entity.type === "text_link" && entity.url)?.url || "";
+      const text = rawText || entityUrl;
+      
       if (message.chat.type!=="private" || !message.from?.id) {
         if (message.chat.type!=="private") await reply(env,message.chat.id,"Please send links to me in a private chat.");
         return new Response("OK");
@@ -670,7 +678,10 @@ export default {
         await reply(env, message.chat.id, "✅ Channel registered: " + (forwardedChannel.title || forwardedChannel.username || forwardedChannel.id) + "\nI'll publish there only when you are still an admin. Forward a post from another channel to register it too.");
         return new Response("OK");
       }
-      if (!text) return new Response("OK");
+      if (!text) {
+        await reply(env, message.chat.id, "I received your message, but couldn’t find a link in its text or caption. Share the page again using the browser’s Share → ReelRelay option, or paste the URL directly.");
+        return new Response("OK");
+      }
       const draft=message.reply_to_message?.text ? parseDraft(message.reply_to_message.text) : null;
       if (draft) {
         const destination = await findEligibleDestination(env, message.from.id);
