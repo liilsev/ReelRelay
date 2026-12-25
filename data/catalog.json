@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T21:37:28.048Z",
+  "generated_at": "2026-12-25T07:23:19.137Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 24,
+  "total_videos": 25,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -661,6 +661,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-24T21:37:28.048Z"
+    },
+    {
+      "id": "uDR-p9u7cG0",
+      "title": "سائق فقير أيقظ نظام مكافآت أسطوريًا، فأصبح أغنى رجل في المدينة!",
+      "description": "🏆 قناة: دراما الأبطال\n\nمرحبًا بكم في دراما الأبطال— حيث تبدأ القصص من الإهانة وتنتهي بالسيطرة.\n\nنقدّم لكم أفضل المسلسلات الصينية القصيرة، المليئة بالإثارة، الانتقام، والتحوّلات الصادمة.\n\n🔥 كل حلقة قصيرة، سريعة، ومليئة بالتحولات.\nإذا كنت من عشّاق القصص التي تنفجر في كل دقيقة، فهذا هو\nمكانك.\n\nنرحب باشتراككم وإعجابكم ومشاركة كل فيديو. دعمكم هو دافعنا\n\n#دراما_صينية #مسلسل_صيني #دراما_قصيرة #فيلم_كامل #ملياردير #من_الفقر_إلى_الثراء #النظام #رد_الاعتبار #دراما_رومانسية #مسلسلات_مترجمة #الرئيس_التنفيذي",
+      "thumbnail": "https://i.ytimg.com/vi/uDR-p9u7cG0/maxresdefault.jpg",
+      "duration": 8840,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 316,
+      "archive_url": "https://t.me/c/5901890601/316",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACATxrLhnmTFtmeLS1qyBRhWNDGn_VQAACniMAAnIGcFH11OtPuI900z0E",
+      "media_type": "Short drama",
+      "category": "Other",
+      "quality": "360p",
+      "audio_language": "ar",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-25T07:23:19.137Z"
     }
   ]
 }
