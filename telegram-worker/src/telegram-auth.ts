@@ -74,7 +74,7 @@ async function issueSession(user:{id:string;username:string;name:string},secret:
   const payload=b64u(enc.encode(JSON.stringify({iss:"reelrelay",sub:user.id,username:user.username,name:user.name,iat:now,exp:now+30*24*60*60})));
   return payload+"."+await sign(payload,secret);
 }
-async function readSession(request:Request,env:TelegramAuthEnv) {
+export async function readSession(request:Request,env:TelegramAuthEnv) {
   const header=request.headers.get("authorization")||"";
   const token=header.startsWith("Bearer ")?header.slice(7):"";
   const parts=token.split(".");
@@ -121,19 +121,6 @@ export async function handleTelegramAuth(request:Request,env:TelegramAuthEnv):Pr
   if(url.pathname==="/api/auth/me") {
     const user=await readSession(request,env);
     return user?json({ok:true,id:user.sub,username:user.username,name:user.name,admin:true}):json({error:"unauthorized"},401);
-  }
-  if(url.pathname==="/api/telegram/send") {
-    if(request.method!=="POST") return new Response("Method not allowed",{status:405});
-    const user=await readSession(request,env);
-    if(!user) return json({error:"unauthorized"},401);
-    let input:any; try { input=await request.json(); } catch { return json({error:"bad_json"},400); }
-    const message=typeof input.text==="string"?input.text.trim().slice(0,4000):"";
-    if(!message) return json({error:"message_required"},400);
-    const base=(env.TELEGRAM_API_BASE_URL||"https://api.telegram.org").replace(/\/+$/,"");
-    const response=await fetch(base+"/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:user.sub,text:message,disable_web_page_preview:true})});
-    const result:any=await response.json().catch(()=>({}));
-    if(!response.ok||result.ok===false) return json({error:"telegram_send_failed",description:String(result.description||"Telegram rejected the message").slice(0,180)},502);
-    return json({ok:true,messageId:result.result?.message_id});
   }
   return null;
 }
