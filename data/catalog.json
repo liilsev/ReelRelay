@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-25T10:00:26.881Z",
+  "generated_at": "2026-12-25T10:16:43.006Z",
   "source": "ReelRelay",
   "category": "Other",
   "audio_language": "Other",
@@ -12,7 +12,7 @@
     "source_url": "https://m.youtube.com/playlist?list=PL3H8jCmXoXMUqX8wXWwQb4l9rZdAfH36F",
     "total_entries": 0
   },
-  "total_videos": 27,
+  "total_videos": 28,
   "videos": [
     {
       "id": "wcBGJaIQJ0o",
@@ -742,6 +742,33 @@
       "subtitles": "unknown",
       "source": "direct_url",
       "added_at": "2026-12-25T10:00:26.881Z"
+    },
+    {
+      "id": "RP1CVunGFwg",
+      "title": "شاب عادي يوقّع زواجًا تعاقديًا… ثم يكشف النظام ثروته الأسطورية",
+      "description": "دراما رومانسية عن زواج تعاقدي وشاب ثري يخفي سرًا سيغيّر كل شيء. عندما يفعّل النظام مكافأة مالية هائلة، يقف البطل بجانب وريثة المجموعة في لحظة تقلب موازين القوة. وبين نظرات الندم والدهشة، تبدأ مواجهة جديدة تكشف قيمة الاختيار الحقيقي… فهل ينجح في إثبات هويته وتحويل هذه الصفقة إلى بداية لمستقبل مختلف؟",
+      "thumbnail": "https://i.ytimg.com/vi/RP1CVunGFwg/hqdefault.jpg",
+      "duration": 6529,
+      "playback_url": null,
+      "player_url": null,
+      "direct_stream_url": null,
+      "stream_urls": [],
+      "player_urls": [],
+      "stream_provider": null,
+      "stream_hash": null,
+      "archive_provider": "telegram",
+      "telegram_channel_id": "-1005901890601",
+      "telegram_message_id": 351,
+      "archive_url": "https://t.me/c/5901890601/351",
+      "telegram_document_id": "BAACAgQAAyEGAAMBX8e0KQACAV9rLkKKM_n7Ke8pLNaejYkIxwb24AACHCkAAnIGeFHyaaLZugZZMT0E",
+      "media_type": "VOD",
+      "category": "Other",
+      "quality": "854p",
+      "audio_language": "unknown",
+      "audio_type": "unknown",
+      "subtitles": "unknown",
+      "source": "direct_url",
+      "added_at": "2026-12-25T10:16:43.006Z"
     }
   ]
 }
